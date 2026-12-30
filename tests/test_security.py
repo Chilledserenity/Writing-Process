@@ -1,6 +1,8 @@
 """T13 — local security. All offline; conftest's socket guard fails any outbound connection."""
 import logging
 import os
+import shutil
+import sys
 
 import pytest
 
@@ -54,18 +56,25 @@ def test_paths_outside_approved_roots_are_refused(env, tmp_path):
     P = lambda p: env.post("/api/documents/register", {"path": str(p)})
     assert P(secret).json()["error"]["code"] == "outside_roots"
     assert P(env.lib / ".." / "outside" / "secret.pdf").json()["error"]["code"] == "outside_roots"   # traversal
-    assert P("/etc/passwd").status_code in (400, 403)
+    assert P(sys.executable).status_code in (400, 403)                       # a real file elsewhere on the machine
     assert P(env.lib / "sample" / "narration-matched.txt").json()["error"]["code"] == "unsupported_type"
     assert P(env.lib / "nope.pdf").status_code == 404
     link = env.lib / "innocent.pdf"
-    os.symlink(secret, link)                                                 # symlink escaping the root
-    assert P(link).json()["error"]["code"] == "outside_roots"
+    try:
+        os.symlink(secret, link)                                             # symlink escaping the root
+    except OSError:                                                          # Windows without the symlink privilege
+        link = None
+    if link:
+        assert P(link).json()["error"]["code"] == "outside_roots"
     reg = P(env.pdf).json()
     env.wait(reg.get("job_id"))
-    r = env.post(f"/api/documents/{reg['document_id']}/tracks", {"path": "/etc/hostname"})
-    assert r.status_code in (400, 403, 404)
-    r = env.post(f"/api/documents/{reg['document_id']}/tracks", {"path": str(env.wav), "transcript_path": "/etc/passwd"})
-    assert r.status_code in (400, 403)
+    shutil.copy2(env.wav, outside / "elsewhere.wav")
+    shutil.copy2(env.tr_ok, outside / "elsewhere.json")
+    r = env.post(f"/api/documents/{reg['document_id']}/tracks", {"path": str(outside / "elsewhere.wav")})
+    assert r.status_code == 403 and r.json()["error"]["code"] == "outside_roots"
+    r = env.post(f"/api/documents/{reg['document_id']}/tracks", {"path": str(env.wav), "transcript_path": str(outside / "elsewhere.json")})
+    assert r.status_code == 403 and r.json()["error"]["code"] == "outside_roots"
+    assert env.c.get(f"/api/documents/{reg['document_id']}").json()["tracks"] == []
     (env.lib / "sample" / "private.docx").write_text("x")
     (env.lib / "sample" / ".hidden.pdf").write_text("x")
     root = env.c.get("/api/roots").json()["roots"][0]
@@ -75,7 +84,8 @@ def test_paths_outside_approved_roots_are_refused(env, tmp_path):
     ok = env.c.get("/api/browse", params={"root_id": root["id"], "rel": "sample"}).json()
     names = {e["name"] for e in ok["files"]}
     assert env.pdf.name in names and "private.docx" not in names and ".hidden.pdf" not in names   # supported types only
-    assert env.post("/api/roots", {"path": "/"}).status_code in (400, 403)   # whole-drive roots refused
+    for whole_drive in ("/", env.lib.anchor):                                # "/" or "C:\\": refused
+        assert env.post("/api/roots", {"path": whole_drive}).status_code in (400, 403)
     assert env.c.get("/api/documents/../../etc/passwd").status_code in (403, 404)
 
 
