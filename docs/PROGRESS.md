@@ -17,7 +17,7 @@ no real AI provider and no Windows run have been verified).
 
 | Command | Result |
 |---|---|
-| `.venv/bin/python -m pytest -q` | **71 passed** (includes 3 text-recognition tests that are skipped where Tesseract is absent) |
+| `.venv/bin/python -m pytest -q` | **73 passed** (includes 4 text-recognition tests that are skipped where Tesseract is absent) |
 | `cd frontend && npm test` (Vitest) | **13 passed** |
 | `cd frontend && npm run typecheck` | clean |
 | `cd frontend && npm run e2e` (build + Playwright, `--trace off`) | **14 passed** |
@@ -135,6 +135,8 @@ fixtures in the Linux container** unless stated; parts not covered are listed, n
 - Text layer was not rotated on `/Rotate` pages, so text selection there was misplaced → fixed.
 - Microphone could stay claimed when an AI request began → state machine now releases it.
 - Coincidental word matches produced false cues in unrelated audio → density filter.
+- Rotated pages: width and height were swapped when passed to the layout code, which put recognised
+  text in the wrong place on sideways scans → fixed; covered by `test_open_book_scan_*`.
 - File picker: the current folder path was blank and opening a subfolder failed, because the server's
   reply overwrote the selected library folder in the page state → fixed; covered by a browser test.
 
@@ -148,8 +150,12 @@ fixtures in the Linux container** unless stated; parts not covered are listed, n
 - The mock interlocutor is a test device. It does not answer questions.
 - Layout heuristics are tuned to the fixtures; real scholarly layouts may be misordered.
 - Tags are lower-cased.
-- Text recognition is tested only on a clean simulated scan. Not handled: two facing pages in one image,
-  sideways pages, library watermarks, languages other than English, and correcting misread words.
+- Text recognition: facing pages in one image are split at the fold and read left then right. One real
+  7-image open-book scan supplied by the user was read in this session (all images `ocr_ok`, 94-96 %
+  confidence; narration generated from the same scan in the generator's tone-only mode matched 2,930 of
+  3,002 spoken words; highlight position checked by eye on two screens). That file is private and is not
+  in the repository, so this result is not reproducible from the fixtures. Not handled: sideways pages
+  without a rotation flag, library watermarks, languages other than English, correcting misread words.
   Small page numbers at the foot of a scanned page may be missed, so printed page labels can be absent.
 
 ## Blockers and what would clear them

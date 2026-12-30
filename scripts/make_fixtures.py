@@ -292,6 +292,30 @@ def make_scanned_pdf(src: Path, path: Path, dpi: int = 150):
     c.save()
 
 
+def make_spread_pdf(src: Path, path: Path, dpi: int = 150):
+    """A simulated scan of an open book: pages 2 and 3 of `src` side by side in ONE image, stored
+    sideways with /Rotate 90, as a flatbed scanner writes it. No text layer."""
+    import pdfplumber
+    from PIL import Image
+    from reportlab.lib.utils import ImageReader
+    with pdfplumber.open(str(src)) as pdf:
+        left, right = (pdf.pages[i].to_image(resolution=dpi, antialias=True).original.convert("L") for i in (1, 2))
+    margin = 40
+    sheet = Image.new("L", (left.width + right.width + 2 * margin, left.height + 2 * margin), 250)
+    sheet.paste(left, (margin, margin))
+    sheet.paste(right, (margin + left.width, margin))
+    stored = sheet.rotate(90, expand=True)                    # the viewer turns it back by /Rotate 90
+    buf = io.BytesIO()
+    stored.save(buf, format="JPEG", quality=55)
+    buf.seek(0)
+    w, h = stored.width * 72 / dpi, stored.height * 72 / dpi
+    c = canvas.Canvas(str(path), pagesize=(h, w), invariant=1)   # reportlab swaps the two sizes for a turned page
+    c.setPageRotation(90)
+    c.drawImage(ImageReader(buf), 0, 0, width=w, height=h)
+    c.showPage()
+    c.save()
+
+
 def make_encrypted_pdf(path: Path):
     from reportlab.lib.pdfencrypt import StandardEncryption
 
@@ -354,6 +378,7 @@ def main():
     make_encrypted_pdf(layout / "encrypted.pdf")
     (FIX / "scan").mkdir(parents=True, exist_ok=True)
     make_scanned_pdf(sample / "Sämple Essay – On Reading Aloud.pdf", FIX / "scan" / "scanned-essay.pdf")
+    make_spread_pdf(sample / "Sämple Essay – On Reading Aloud.pdf", FIX / "scan" / "scanned-spread.pdf")
     if args.no_audio:
         return
     if not (shutil.which("espeak-ng") and shutil.which("ffmpeg")):

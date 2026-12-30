@@ -85,6 +85,7 @@ class PageResult:
     order_uncertain: bool = False
     ocr: bool = False
     ocr_confidence: float | None = None
+    spread: bool = False                          # scan of an open book: two printed pages in one image
     blocks: list[list[Line]] = field(default_factory=list)   # reading order
 
     @property
@@ -252,6 +253,7 @@ def layout_page(words: list[dict], width, height, rotation, mb) -> tuple[list[li
 # ----------------------------------------------------------------- OCR (scanned pages)
 
 OCR_DPI = 300
+_BOX = 4                      # PIL.Image.Resampling.BOX
 OCR_MIN_WORD_CONF = 30        # below this a "word" is usually a speck or a picture fragment
 OCR_REVIEW_CONF = 75          # page mean below this is flagged for review
 
@@ -317,25 +319,55 @@ def ocr_words(image, exe: str, lang: str = "eng", timeout: int = 180) -> tuple[l
     return words, (sum(confs) / len(confs) if confs else 0.0)
 
 
+def find_spread_fold(img) -> int | None:
+    """A scan of an open book shows two printed pages side by side. Return the pixel column of the
+    fold, or None for a single page. A fold is assumed only for a wide image with an ink-free
+    vertical strip near its middle, so a wide table or a landscape figure is left whole."""
+    if img.width < 1.15 * img.height:
+        return None
+    w = 800
+    small = img.convert("L").resize((w, max(1, round(img.height * w / img.width))))
+    band = small.crop((0, int(small.height * 0.08), w, int(small.height * 0.92)))
+    dark = band.point(lambda v: 255 if v < 140 else 0)
+    cols = list(dark.resize((w, 1), resample=_BOX).getdata())            # share of dark dots per column, 0-255
+    free = [x for x in range(int(w * 0.44), int(w * 0.56)) if max(cols[max(0, x - 2):x + 3]) < 1.5]
+    if not free:
+        return None
+    return round(min(free, key=lambda x: abs(x - w / 2)) * img.width / w)
+
+
 def _ocr_page(p, res: PageResult, exe: str, dw: float, dh: float) -> None:
     """Recognise an image-only page. Pixel boxes are scaled to pdfplumber display space, so the
-    same layout and geometry code is used as for pages with a text layer."""
+    same layout and geometry code is used as for pages with a text layer. An open-book scan is
+    read as two pages, left then right, so their lines are never mixed."""
     img = p.to_image(resolution=OCR_DPI, antialias=True).original
     sx, sy = dw / img.width, dh / img.height
-    raw, mean = ocr_words(img, exe)
-    words = [{"text": w["text"], "x0": w["x0"] * sx, "x1": w["x1"] * sx, "top": w["top"] * sy, "bottom": w["bottom"] * sy,
-              "size": round(w["line_h"] * sy * 0.72, 1), "fontname": ""} for w in raw]
-    if not words:
+    fold = find_spread_fold(img)
+    parts = [(0, img)] if fold is None else [(0, img.crop((0, 0, fold, img.height))), (fold, img.crop((fold, 0, img.width, img.height)))]
+    confs, labels = [], []
+    for off, part in parts:
+        raw, _ = ocr_words(part, exe)
+        words = [{"text": w["text"], "x0": (w["x0"] + off) * sx, "x1": (w["x1"] + off) * sx, "top": w["top"] * sy,
+                  "bottom": w["bottom"] * sy, "size": round(w["line_h"] * sy * 0.72, 1), "fontname": ""} for w in raw]
+        if not words:
+            continue
+        blocks, label, uncertain = layout_page(words, dw, dh, res.rotation, res.mediabox)
+        res.blocks += blocks
+        res.order_uncertain = res.order_uncertain or uncertain
+        labels.append(label)
+        confs += [w["conf"] for w in raw]
+    if not confs:
         res.status, res.status_reason = "needs_review", "image-only page: text recognition found no words (illustration or unreadable scan)"
         return
-    res.blocks, res.printed_label, res.order_uncertain = layout_page(words, dw, dh, res.rotation, res.mediabox)
-    res.ocr, res.ocr_confidence = True, round(mean, 1)
+    mean = sum(confs) / len(confs)
+    res.printed_label = next((x for x in labels if x), None) if len(parts) == 1 else None   # two printed pages: no single label
+    res.ocr, res.ocr_confidence, res.spread = True, round(mean, 1), len(parts) > 1
+    what = "text recognised from the page image" + (" (two facing pages)" if res.spread else "")
     if mean < OCR_REVIEW_CONF or res.order_uncertain:
         res.status = "needs_review"
-        res.status_reason = (f"text recognised from the page image with low confidence ({mean:.0f}%)" if mean < OCR_REVIEW_CONF
-                             else "text recognised from the page image; reading order uncertain")
+        res.status_reason = (f"{what} with low confidence ({mean:.0f}%)" if mean < OCR_REVIEW_CONF else f"{what}; reading order uncertain")
     else:
-        res.status, res.status_reason = "ocr_ok", f"text recognised from the page image (confidence {mean:.0f}%)"
+        res.status, res.status_reason = "ocr_ok", f"{what} (confidence {mean:.0f}%)"
 
 
 def extract_pages(path: str, password: str | None = None, pages: range | None = None,
@@ -368,7 +400,7 @@ def extract_pages(path: str, password: str | None = None, pages: range | None = 
                 words = p.extract_words(extra_attrs=["size", "fontname"], x_tolerance_ratio=0.15,
                                         keep_blank_chars=False, use_text_flow=False)
                 words = [w for w in words if w["text"].strip()]
-                dw, dh = (res.height, res.width) if res.rotation in (90, 270) else (res.width, res.height)
+                dw, dh = res.width, res.height          # pdfplumber reports the page as displayed (rotation applied)
                 if words:
                     res.blocks, res.printed_label, res.order_uncertain = layout_page(
                         words, dw, dh, res.rotation, res.mediabox)

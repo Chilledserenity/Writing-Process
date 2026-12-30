@@ -13,7 +13,8 @@ person's voice, no personal data. These are the only PDFs/audio files permitted 
 | `layout/encrypted.pdf` | Password-protected (`fixture-password`). |
 
 `scan/scanned-essay.pdf` is the sample essay turned into four page images with no text layer (150 dpi grey
-JPEG). It is a clean simulated scan: no skew, stains, stamps or two-page spreads.
+JPEG). `scan/scanned-spread.pdf` is pages 2 and 3 of the essay side by side in one sideways image
+(`/Rotate 90`), as a flatbed scan of an open book. Both are clean simulated scans: no skew, stains or stamps.
 
 Regenerate (developer machine only; needs `espeak-ng` and `ffmpeg` on PATH):
 
