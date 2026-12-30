@@ -74,6 +74,11 @@ button lists and remaps the rest; Esc cancels.
    transcript next to it, or install the optional speech recognition and set `ISRE_TRANSCRIBER=faster_whisper`.
 4. Read the alignment report before relying on the highlight.
 
+A timing file saved beside the audio is found without being chosen: `<name>.transcript.json` in the same
+folder, or `timing/<name>.json` (the layout a narration generator can write, one per chapter). In the
+audio picker, "Add all N audio files in this folder as chapters" attaches a whole audiobook folder in
+name order; files already attached are skipped, and files without timing play without highlighting.
+
 Timed transcript format (`.json`): `{"format": "isre-timed-transcript/1", "segments": [{"text": "…",
 "start_ms": 0, "end_ms": 4200}, …]}` — segments may be sentences or single words.
 

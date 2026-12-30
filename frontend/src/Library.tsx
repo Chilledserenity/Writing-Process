@@ -29,9 +29,9 @@ export function Library({ session, onOpen }: { session: any; onOpen(docId: strin
   const openBrowser = async (purpose: "pdf" | "audio" | "transcript" | "relink", docId?: string) => {
     if (!roots.length) { setMsg("Add an approved library folder first."); return; }
     setPick({ purpose, docId });
-    setBrowse({ root: roots[0], ...(await api.get(`/api/browse?root_id=${roots[0].id}`)) });
+    setBrowse({ ...(await api.get(`/api/browse?root_id=${roots[0].id}`)), root: roots[0] });
   };
-  const go = async (root: any, rel: string) => setBrowse({ root, ...(await api.get(`/api/browse?root_id=${root.id}&rel=${encodeURIComponent(rel)}`)) });
+  const go = async (root: any, rel: string) => setBrowse({ ...(await api.get(`/api/browse?root_id=${root.id}&rel=${encodeURIComponent(rel)}`)), root });
 
   const choose = (f: any) => {
     const p = pick!;
@@ -124,6 +124,19 @@ export function Library({ session, onOpen }: { session: any; onOpen(docId: strin
             {browse.dirs.map((d: string) => <li key={d}><button className="link" onClick={() => go(browse.root, (browse.rel ? browse.rel + "/" : "") + d)}>📁 {d}</button></li>)}
             {browse.files.filter((f: any) => f.kind === kindWanted).map((f: any) => <li key={f.path}><button className="link" data-testid="file" onClick={() => choose(f)}>{f.name}</button> <span className="muted small">{(f.size / 1e6).toFixed(1)} MB</span></li>)}
           </ul>
+          {pick.purpose === "audio" && trackForm && browse.files.some((f: any) => f.kind === "audio") && (
+            <p><button className="primary" data-testid="add-folder" onClick={() => {
+              const docId = trackForm.docId, root = browse.root, rel = browse.rel;
+              setBrowse(null); setPick(null); setTrackForm(null);
+              void run("Attaching every narration file in the folder…", async () => {
+                const r = await api.post(`/api/documents/${docId}/tracks/folder`, { root_id: root.id, rel });
+                const jobs = r.tracks.filter((t: any) => t.job_id);
+                for (let i = 0; i < jobs.length; i++) { setBusy(`Aligning chapter ${i + 1} of ${jobs.length}…`); await waitJob(jobs[i].job_id, setJob); }
+                setMsg(`${r.added} chapter(s) added.` + (r.without_timing ? ` ${r.without_timing} have no timing file, so they will play without highlighting.` : ""));
+              });
+            }}>Add all {browse.files.filter((f: any) => f.kind === "audio").length} audio files in this folder as chapters</button>
+              <span className="muted small"> Timing files saved beside the audio are used automatically.</span></p>
+          )}
           <button onClick={() => { setBrowse(null); setPick(null); }}>Cancel</button>
         </div>
       )}
@@ -148,7 +161,7 @@ export function Library({ session, onOpen }: { session: any; onOpen(docId: strin
         <div className="dialog" role="dialog" aria-label="Add narration">
           <h2>Add narration</h2>
           <p><button onClick={() => openBrowser("audio")}>Choose audio…</button> {trackForm.name ?? <span className="muted">MP3, M4A/M4B or WAV</span>}</p>
-          <p><button onClick={() => openBrowser("transcript")}>Choose timed transcript (optional)…</button> {trackForm.transcript_name ?? <span className="muted">JSON with timestamps; otherwise local speech recognition is used</span>}</p>
+          <p><button onClick={() => openBrowser("transcript")}>Choose timed transcript (optional)…</button> {trackForm.transcript_name ?? <span className="muted">A timing file saved beside the audio is found automatically. Without one, local speech recognition is needed for highlighting.</span>}</p>
           <label>Chapter label <input value={trackForm.chapter_label} onChange={(e) => setTrackForm({ ...trackForm, chapter_label: e.target.value })} /></label>
           <div className="row"><label>From PDF page <input type="number" min={1} max={trackForm.pages} value={trackForm.page_from} onChange={(e) => setTrackForm({ ...trackForm, page_from: e.target.value })} /></label>
             <label>to PDF page <input type="number" min={1} max={trackForm.pages} value={trackForm.page_to} onChange={(e) => setTrackForm({ ...trackForm, page_to: e.target.value })} /></label></div>

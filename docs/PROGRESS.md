@@ -17,10 +17,10 @@ no real AI provider and no Windows run have been verified).
 
 | Command | Result |
 |---|---|
-| `.venv/bin/python -m pytest -q` | **66 passed** |
+| `.venv/bin/python -m pytest -q` | **67 passed** |
 | `cd frontend && npm test` (Vitest) | **13 passed** |
 | `cd frontend && npm run typecheck` | clean |
-| `cd frontend && npm run e2e` (build + Playwright, `--trace off`) | **13 passed** |
+| `cd frontend && npm run e2e` (build + Playwright, `--trace off`) | **14 passed** |
 | `cd frontend && npm audit` | 0 vulnerabilities |
 | `.venv/bin/python scripts/measure_perf.py --pages 300` | see "Measurements" |
 | `git diff --check` | clean |
@@ -134,6 +134,8 @@ fixtures in the Linux container** unless stated; parts not covered are listed, n
 - Text layer was not rotated on `/Rotate` pages, so text selection there was misplaced → fixed.
 - Microphone could stay claimed when an AI request began → state machine now releases it.
 - Coincidental word matches produced false cues in unrelated audio → density filter.
+- File picker: the current folder path was blank and opening a subfolder failed, because the server's
+  reply overwrote the selected library folder in the page state → fixed; covered by a browser test.
 
 ## Known limitations
 

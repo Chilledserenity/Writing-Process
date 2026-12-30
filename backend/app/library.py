@@ -3,6 +3,7 @@ alignment jobs, cue geometry, reading anchors and progress. Originals are only e
 from __future__ import annotations
 
 import hashlib
+import re
 import json
 import os
 from pathlib import Path
@@ -24,6 +25,11 @@ class LibraryError(Exception):
     def __init__(self, code: str, message: str, status: int = 400, **extra):
         super().__init__(message)
         self.code, self.message, self.status, self.extra = code, message, status, extra
+
+
+def _natural_key(name: str):
+    """'2 - x' sorts before '10 - x'."""
+    return [int(p) if p.isdigit() else p.casefold() for p in re.split(r"(\d+)", name)]
 
 
 def sha256_file(path: Path) -> str:
@@ -99,7 +105,7 @@ class Library:
                 continue
         raise LibraryError("outside_roots", "The file is outside the approved library folders.", 403)
 
-    def browse(self, root_id: str, rel: str = "") -> dict:
+    def _approved_dir(self, root_id: str, rel: str = "") -> Path:
         root = self.db.one("SELECT path FROM library_root WHERE id=?", (root_id,))
         if not root:
             raise LibraryError("not_found", "Unknown library folder.", 404)
@@ -109,6 +115,13 @@ class Library:
             target.relative_to(base)
         except (OSError, ValueError):
             raise LibraryError("outside_roots", "Path is outside the approved folder.", 403) from None
+        if not target.is_dir():
+            raise LibraryError("not_found", "Folder not found.", 404)
+        return target
+
+    def browse(self, root_id: str, rel: str = "") -> dict:
+        target = self._approved_dir(root_id, rel)
+        base = Path(self.db.one("SELECT path FROM library_root WHERE id=?", (root_id,))["path"])
         dirs, files = [], []
         for e in sorted(target.iterdir(), key=lambda e: e.name.casefold()):
             if e.name.startswith("."):
@@ -329,7 +342,10 @@ class Library:
         ver = self.current_version(doc_id)
         rp = self.resolve_approved(path, AUDIO_EXT)
         st = rp.stat()
-        tp = self.resolve_approved(transcript_path, TRANSCRIPT_EXT) if transcript_path else None
+        had = self.db.one("SELECT id, transcript_path FROM audio_track WHERE version_id=? AND path=?", (ver["id"], str(rp)))
+        if had:      # the same file is already attached: do not create a second track
+            return {"track_id": had["id"], "existing": True, "has_transcript": bool(had["transcript_path"])}
+        tp = self.resolve_approved(transcript_path, TRANSCRIPT_EXT) if transcript_path else self.find_timing_file(rp)
         n = ver["page_count"] or 0
         if page_start is not None and page_end is not None and not (0 <= page_start <= page_end < max(n, 1)):
             raise LibraryError("invalid_range", "Page range is outside the document (use zero-based physical page indices).")
@@ -341,7 +357,38 @@ class Library:
                       (tid, ver["id"], seq, chapter_label or rp.stem, page_start, page_end, str(rp), sha256_file(rp), st.st_size,
                        st.st_mtime_ns, audio_duration_ms(rp), rp.suffix.lower().lstrip("."), str(tp) if tp else None,
                        sha256_file(tp) if tp else None, language, now()))
-        return {"track_id": tid}
+        return {"track_id": tid, "existing": False, "has_transcript": bool(tp)}
+
+    def find_timing_file(self, audio: Path) -> Path | None:
+        """A timing file saved beside the narration is used without being asked for:
+        '<name>.transcript.json' next to the audio, or 'timing/<name>.json' (written by VoiceReader).
+        Only files inside an approved folder are considered."""
+        for cand in (audio.with_name(audio.stem + ".transcript.json"), audio.parent / "timing" / (audio.stem + ".json")):
+            if cand.is_file():
+                try:
+                    return self.resolve_approved(str(cand), TRANSCRIPT_EXT)
+                except LibraryError:
+                    continue
+        return None
+
+    def add_tracks_from_folder(self, doc_id: str, root_id: str, rel: str = "") -> dict:
+        """Attach every narration file in one approved folder as a chapter track (in name order)
+        and queue alignment for those that have a timing file. Files already attached are skipped."""
+        folder = self._approved_dir(root_id, rel)
+        files = sorted((f for f in folder.iterdir() if f.is_file() and f.suffix.lower() in AUDIO_EXT and not f.name.startswith(".")),
+                       key=lambda f: _natural_key(f.name))
+        if not files:
+            raise LibraryError("no_audio", "There are no narration files in this folder.")
+        out = []
+        for f in files:
+            r = self.add_track(doc_id, str(f))
+            job = None
+            if not r["existing"] and r["has_transcript"]:
+                job = self.start_alignment(r["track_id"])["job_id"]
+            out.append({"track_id": r["track_id"], "name": f.name, "existing": r["existing"],
+                        "has_transcript": r["has_transcript"], "job_id": job})
+        return {"tracks": out, "added": sum(not t["existing"] for t in out),
+                "without_timing": sum(not t["has_transcript"] for t in out)}
 
     def track(self, track_id: str):
         t = self.db.one("SELECT * FROM audio_track WHERE id=?", (track_id,))

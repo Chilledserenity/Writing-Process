@@ -93,6 +93,11 @@ class TrackIn(BaseModel):
     language: str = "en"
 
 
+class FolderIn(BaseModel):
+    root_id: str
+    rel: str = ""
+
+
 class AlignIn(BaseModel):
     engine: Literal["auto", "timed_transcript", "faster_whisper"] = "auto"
     eligible_roles: list[Literal["body", "heading", "footnote", "caption", "reference"]] | None = None
@@ -316,6 +321,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @app.post("/api/documents/{doc_id}/tracks")
     def add_track(doc_id: str, body: TrackIn):
         return lib.add_track(doc_id, **body.model_dump())
+
+    @app.post("/api/documents/{doc_id}/tracks/folder")
+    def add_tracks_folder(doc_id: str, body: FolderIn):
+        return lib.add_tracks_from_folder(doc_id, body.root_id, body.rel)
 
     @app.get("/api/tracks/{track_id}/audio")
     def audio(track_id: str):

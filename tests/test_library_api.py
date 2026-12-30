@@ -240,3 +240,34 @@ def test_T14_backup_restore_into_fresh_root(env, tmp_path):
         assert e2.c.get(f"/api/documents/{doc['id']}/pdf").status_code == 200       # same path still valid -> no relink needed
     finally:
         e2.close()
+
+
+def test_audiobook_folder_import_uses_timing_files_and_skips_duplicates(env):
+    """Shape of a VoiceReader audiobook folder: numbered chapter files with timing/<name>.json."""
+    reg = env.register()
+    book = env.lib / "Audiobooks" / "On Reading Aloud"
+    (book / "timing").mkdir(parents=True)
+    shutil.copy2(env.wav, book / "2 - Second.wav")
+    shutil.copy2(env.tr_ok, book / "timing" / "2 - Second.json")            # VoiceReader layout
+    shutil.copy2(env.mp3, book / "10 - Tenth.mp3")
+    shutil.copy2(env.tr_mm, book / "10 - Tenth.transcript.json")            # sidecar layout
+    shutil.copy2(env.mp3, book / "1 - No timing.mp3")
+    (book / "chapters.txt").write_text("not audio")
+    root = env.c.get("/api/roots").json()["roots"][0]
+    r = env.post(f"/api/documents/{reg['document_id']}/tracks/folder", {"root_id": root["id"], "rel": "Audiobooks/On Reading Aloud"}).json()
+    assert [t["name"] for t in r["tracks"]] == ["1 - No timing.mp3", "2 - Second.wav", "10 - Tenth.mp3"]     # natural order
+    assert [t["has_transcript"] for t in r["tracks"]] == [False, True, True] and r["added"] == 3 and r["without_timing"] == 1
+    assert r["tracks"][0]["job_id"] is None                                  # nothing is guessed without timing
+    for t in r["tracks"][1:]:
+        assert env.wait(t["job_id"])["status"] == "done"
+    d = env.c.get(f"/api/documents/{reg['document_id']}").json()
+    assert [t["chapter_label"] for t in d["tracks"]] == ["1 - No timing", "2 - Second", "10 - Tenth"]
+    assert d["tracks"][0]["alignment"] is None and d["tracks"][1]["alignment"]["stats"]["coverage"] > 0.9
+    assert d["tracks"][2]["alignment"]["stats"]["audio_only_gaps"] == 2
+    again = env.post(f"/api/documents/{reg['document_id']}/tracks/folder", {"root_id": root["id"], "rel": "Audiobooks/On Reading Aloud"}).json()
+    assert again["added"] == 0 and all(t["existing"] for t in again["tracks"])
+    assert len(env.c.get(f"/api/documents/{reg['document_id']}").json()["tracks"]) == 3
+    bad = env.post(f"/api/documents/{reg['document_id']}/tracks/folder", {"root_id": root["id"], "rel": "../.."})
+    assert bad.status_code == 403
+    empty = env.post(f"/api/documents/{reg['document_id']}/tracks/folder", {"root_id": root["id"], "rel": "layout"})
+    assert empty.status_code == 400 and empty.json()["error"]["code"] == "no_audio"

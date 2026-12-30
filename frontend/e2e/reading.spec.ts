@@ -113,3 +113,18 @@ test("keyboard: space toggles playback, Escape cancels, shortcuts ignored while 
   expect(await mode(page)).toBe("paused");
   expect(await audioPaused(page)).toBe(true);
 });
+
+test("whole-folder narration import: one button, files already attached are not duplicated", async ({ page, request }) => {
+  await openDemo(page);
+  const { docId, doc } = await trackIds(page, request);
+  await page.goto("/");
+  await page.getByRole("button", { name: "Add narration" }).first().click();
+  await page.getByRole("button", { name: "Choose audio…" }).click();
+  await page.getByRole("dialog", { name: "Choose a file" }).getByRole("button", { name: /fixtures.sample$/ }).click();
+  await expect(page.getByTestId("add-folder")).toContainText("Add all 2 audio files");
+  await expect(page.getByRole("dialog", { name: "Choose a file" })).toContainText(/fixtures.sample\//);   // current folder is shown
+  await page.getByTestId("add-folder").click();
+  await expect(page.getByText("0 chapter(s) added.")).toBeVisible();
+  const after = await (await request.get(`/api/documents/${docId}`)).json();
+  expect(after.tracks.length).toBe(doc.tracks.length);
+});
