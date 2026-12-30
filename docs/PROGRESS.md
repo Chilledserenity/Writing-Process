@@ -8,7 +8,7 @@ no real AI provider and no Windows run have been verified).
 | | |
 |---|---|
 | Platform actually used | Linux x86-64 cloud container (4 CPU, 15 GB RAM, no GPU), Python 3.12.3, Node 22.24, headless Chromium via Playwright 1.63 |
-| Target platform | Windows 10/11 desktop — **not tested**. The PowerShell scripts were written but never executed. |
+| Target platform | Windows desktop — **partly verified** on 30 Dec 2026 (see "Windows run" below). `scripts\test.ps1` has not been run there. |
 | Data | Synthetic fixtures only (`fixtures/`). No private or published material was used. |
 | AI provider | Mock only (mechanical, no model) plus a loopback protocol stub. No real model was called. |
 | Speech recognition | Mock only. faster-whisper is not installed; the model host was unreachable from the build environment. |
@@ -25,6 +25,27 @@ no real AI provider and no Windows run have been verified).
 | `.venv/bin/python scripts/measure_perf.py --pages 300` | see "Measurements" |
 | `git diff --check` | clean |
 | Fresh `git clone` → venv + `pip install -r requirements.txt` + `npm ci` + `npm run build` → `pytest -q` | setup 12 s; **66 passed** (Linux; confirms the committed files are sufficient) |
+
+## Windows run (30 Dec 2026)
+
+Reported by the researcher; not observed directly by the build agent.
+
+| Item | Result |
+|---|---|
+| Environment | Windows PowerShell 5.1, Python 3.14, Node 24, Chromium-based browser; project obtained as a branch ZIP (no Git). |
+| `scripts\setup.ps1` | Completed: pinned packages installed, UI built, database integrity check passed. |
+| `scripts\run.ps1 -Demo` | Application opened on loopback; synthetic sample loaded. |
+| Playback and highlight | Sound plays; the highlight follows the spoken sentences (matched track). |
+| Ask → sandbox | Paused with the frozen passage shown; mock reply with a verified citation; resume offered at the paused time. |
+| Note | Typed note saved with a link to its passage; no sandbox text in the notes list. |
+| Not yet done on Windows | `scripts\test.ps1`, the browser test suite, the mismatched track, dictation, backup/restore, relink, real PDF/audio. |
+
+The build agent separately confirmed that the pinned requirements install and all 66 backend tests pass
+on Python 3.14 (Linux). Node 24 is verified only by the successful Windows build.
+
+Usability issues seen (not yet fixed): in a narrow window the sandbox input row is partly cut off at the
+bottom of the side pane; the sample PDF's forced hyphenation leaves "recog-" on a line of its own
+(fixture layout, not a reader fault).
 
 ## Work packages
 
@@ -129,10 +150,10 @@ fixtures in the Linux container** unless stated; parts not covered are listed, n
    a transcript is optional), plus permission to install faster-whisper and download its weights.
 2. **Real dialogue (T09/T10 on a model)** — a provider choice and key configured locally in `.env`
    (never pasted into chat), with explicit cloud opt-in, or a local model server on loopback.
-3. **Windows** — run `scripts\setup.ps1`, `scripts\test.ps1` and `scripts\run.ps1 -Demo` on the desktop.
+3. **Windows** — setup and the demo now run; still to do: `scripts\test.ps1` on the desktop.
 
 ## Next concrete action
 
-Run the three PowerShell scripts on the Windows desktop and report any failure; then supply the
+Run `scripts\test.ps1` on the Windows desktop and report any failure; then supply the
 chapter and narration for T04. Next work package after V1 verification: WP6 (library scan and
 exhaustive lexical search).

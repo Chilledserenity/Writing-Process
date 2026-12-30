@@ -9,8 +9,9 @@ on synthetic fixtures; WP5 is partly done. Not yet verified: alignment accuracy 
 any real AI provider, real speech recognition, and running on Windows. The full record, test by
 test, is in [`docs/PROGRESS.md`](docs/PROGRESS.md). Requirements: [`PROJECT_SPEC.md`](PROJECT_SPEC.md).
 
-> Everything in this repository was built and tested in a Linux container. Windows is the target;
-> the PowerShell scripts below were written for it but have not been run there.
+> Built and tested in a Linux container. On Windows, setup and the demo have been run once
+> (Python 3.14, Node 24); the test script has not yet been run there. Without Git, download the
+> branch as a ZIP from GitHub, unpack it, and run the commands from inside the unpacked folder.
 
 ## What it does today
 
@@ -31,7 +32,7 @@ assembly (V3).
 
 ## Requirements
 
-- Python 3.12 (3.11+ should work) and Node.js 22 LTS on PATH. No administrator rights needed.
+- Python 3.12–3.14 and Node.js 22 or 24 on PATH. No administrator rights needed.
 - A Chromium-based browser or Firefox.
 - Optional: `pip install -r requirements-asr.txt` for local speech recognition (downloads model weights).
 
