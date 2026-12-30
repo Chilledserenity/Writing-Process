@@ -1,0 +1,4 @@
+# OPTIONAL local speech recognition (dictation, push-to-talk, alignment without a transcript).
+# Not installed by default. First use downloads model weights from Hugging Face (network access
+# and disk space required). STATUS: not yet executed in the build environment — see docs/PROGRESS.md.
+faster-whisper>=1.1,<2

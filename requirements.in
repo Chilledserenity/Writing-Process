@@ -1,0 +1,9 @@
+# Runtime
+fastapi
+uvicorn
+pdfplumber
+# Development / tests / fixture generation
+pytest
+httpx
+reportlab
+tinytag

@@ -1,0 +1,137 @@
+# Progress and verification record
+
+Last updated: 30 Dec 2026 · Build label: **offline prototype** (per spec §13.1 — no real narration,
+no real AI provider and no Windows run have been verified).
+
+## Where everything was run
+
+| | |
+|---|---|
+| Platform actually used | Linux x86-64 cloud container (4 CPU, 15 GB RAM, no GPU), Python 3.12.3, Node 22.24, headless Chromium via Playwright 1.63 |
+| Target platform | Windows 10/11 desktop — **not tested**. The PowerShell scripts were written but never executed. |
+| Data | Synthetic fixtures only (`fixtures/`). No private or published material was used. |
+| AI provider | Mock only (mechanical, no model) plus a loopback protocol stub. No real model was called. |
+| Speech recognition | Mock only. faster-whisper is not installed; the model host was unreachable from the build environment. |
+
+## Last verified commands (30 Dec 2026)
+
+| Command | Result |
+|---|---|
+| `.venv/bin/python -m pytest -q` | **66 passed** |
+| `cd frontend && npm test` (Vitest) | **13 passed** |
+| `cd frontend && npm run typecheck` | clean |
+| `cd frontend && npm run e2e` (build + Playwright, `--trace off`) | **13 passed** |
+| `cd frontend && npm audit` | 0 vulnerabilities |
+| `.venv/bin/python scripts/measure_perf.py --pages 300` | see "Measurements" |
+| `git diff --check` | clean |
+
+## Work packages
+
+| WP | State | Notes |
+|---|---|---|
+| WP0 reader-base decision | Done (static inspection only) | `docs/decisions/0001-reader-base.md`. OpenReader was not run. |
+| WP1 reader foundation | Implemented, tested on fixtures | Library, registration by path + hash, PDF view, audio transport, metadata, progress, relink. |
+| WP2 alignment | Implemented; **accuracy unverified** | Timed-transcript path tested. ASR path written, not run. T04 blocked. |
+| WP3 sandbox | Implemented with mock | Frozen anchor, scoped tools, citation checks, cancel, resume. Real provider not run. |
+| WP4 notes | Implemented, tested | Typed + dictated (mock engine), drafts, revisions, provenance, search, export, recovery. |
+| WP5 pilot | Partly done | Docs, security review, measurements done in container. Windows run and user walkthrough outstanding. |
+| WP6–WP9 (V2/V3) | Not started | |
+
+## Acceptance tests T01–T16
+
+Status vocabulary from the spec: PASS / FAIL / BLOCKED / NOT RUN. Every PASS below is on **synthetic
+fixtures in the Linux container** unless stated; parts not covered are listed, not implied.
+
+| Test | Status | Evidence | Not covered |
+|---|---|---|---|
+| T01 import, metadata, labels, hashes, no copy | PASS | `tests/test_library_api.py::test_T01_*`, `test_ING01_*` | MP3 metadata tags are not read. |
+| T02 play/pause/seek/speed/restart, relink | PASS | `test_T02_*`; e2e "T02 position, speed and paused state survive a reload", "T02 closing the tab" (restore within 250 ms asserted; tab-close worst case 5 s periodic checkpoint) | Process kill / power loss not simulated. |
+| T03 streaming and layout geometry | PASS (synthetic) | `test_T03_*` (Range bytes exact; 48 MB file hashed and served with < 8 MB extra memory); e2e "T03 highlight geometry" (two-column, cropped, rotated at 3 zoom levels; checked against PDF.js text layer and against rendered ink) | 300 MB file and real scanned book: NOT RUN. **Human inspection of complex geometry required by §6.4: NOT RUN.** |
+| T04 real 5–10 min narration, ≥30 labelled boundaries | **BLOCKED** | — | Needs a real PDF + narration from the researcher and a speech-recognition run. Nothing measured. |
+| T05 repeated phrase, omissions, insertions, mid-book start | PASS (synthetic) | `tests/test_alignment.py` (all 4 deliberate gaps reported, no cue inside them, repeated phrase resolved); e2e "T05 mismatched narration" | Only via timed transcript, not via recognition of the audio. |
+| T06 native/scanned/blank/page-spanning | PASS (synthetic) | `tests/test_text_extraction.py`; e2e search shows "1 page(s) could not be searched" | OCR deliberately deferred and shown as unsupported. A corrupt ("failed") page is not in the fixtures. |
+| T07 seek to text, manual cue, replace audio, cache | PASS | `test_T07_*`, `test_alignment_preview_*` | "Play from selection" button in the UI is not covered by an automated test. |
+| T08 ask, freeze, browse, cancel, resume exact | PASS (mock) | `tests/test_sandbox.py::test_T08_*`; e2e "T08 ask -> discuss -> browse -> resume" (resume within 250 ms asserted); e2e mic test | Spoken replies (browser speech synthesis) not exercised: headless Chromium has no voices. |
+| T09 evidence IDs, fake quote/page/ID, scope | PASS (mock) | `test_T09_*`; e2e "T09 fabricated citations are visibly rejected" | Behaviour of a real model unknown. |
+| T10 voice opt-in, push-to-talk, provider failure | PASS for failure/none/cloud-gate/budget paths (mock) · **BLOCKED** for real voice | `test_T10_*`, `test_entering_note_mode_*`; e2e "T10 provider failure leaves reading usable" | Push-to-talk through the UI and any real speech/voice provider: NOT RUN. |
+| T11 sentinel, raw transcript, revisions, write rejected | PASS (mock engine) | `tests/test_notes.py::test_T11_*`, `test_model_tool_surface_*`; e2e "T11/T12 typed note…", mic test | Real dictation accuracy unknown. |
+| T12 ephemeral sandbox, draft recovery | PASS | `test_T12_*`; e2e checks localStorage, sessionStorage, IndexedDB, Cache Storage, export | — |
+| T13 injection, paths, origin, token, no leakage | PASS | `tests/test_security.py` (9 tests), `test_architectural_boundary_*` | No packet capture; socket guard + CSP + static scan instead. Injection tested with a scripted mock, not a real model being persuaded. |
+| T14 backup, restore, relink, export | PASS | `test_T14_*`, `test_T02_missing_source_*`, `test_provenance_labels_*` | — |
+| T15 performance, keyboard, failure handling | PASS for what was measured · NOT RUN for the rest | "Measurements" below; e2e keyboard test | Reference Windows machine, disk-full, 300 MB PDF, screen reader: NOT RUN. |
+| T16 unassisted user walkthrough | NOT RUN | — | Needs the researcher. |
+
+## Measurements (synthetic; container, not the reference machine)
+
+| Quantity | Result | Target |
+|---|---|---|
+| Highlight change vs cue table, 0.75× / 1× / 1.5× | max lag 16–47 ms over two runs (2 changes each) | — (this is UI lag, **not** alignment accuracy) |
+| Resume after sandbox / after note | within 250 ms (asserted) | 250 ms |
+| Restore after reload | within 250 ms (asserted) | 250 ms |
+| Audio paused after pressing Ask | ≤ 125 ms including test-harness overhead | 200 ms |
+| 300-page text PDF (162,300 words): extraction | 35.0 s total, 117 ms/page, background job | — |
+| First 64 kB of PDF served | 19 ms | first page < 3 s |
+| Page word boxes request | 30 ms median | — |
+| Search within the 300-page document | 399 ms median | — |
+| Note draft + confirm | 18 ms median, 20 ms max | < 1 s |
+| Backup | 61 ms (42 MB source database) | — |
+| Backend peak memory during the above | 203 MB | — |
+| Matched fixture alignment coverage | 99.3 % of eligible words (289/291); 21 matched + 2 uncertain cues | ≥ 95 % (target applies to real narration) |
+
+## Requirements traceability (V1)
+
+| Requirement | Where | Verified by |
+|---|---|---|
+| RD-01 file choice, metadata confirm | `Library.tsx`, `library.py::register/update_metadata` | T01 tests |
+| RD-02 follow highlight | `PdfView.tsx`, `Workspace.tsx::syncClock` | e2e §6.4, T03, T05 |
+| RD-03 speed, seek, tracks, replay option, saved position | `Workspace.tsx`, `library.py::save_progress` | T02 tests; the replay-sentence option has no automated test |
+| RD-04 ask → pause + frozen anchor | `controller.ts`, `library.py::describe_anchor` | T08 tests |
+| RD-05 independent note mode, one microphone | `controller.ts`, `mic.ts`, server mode check | T11, mic e2e, state-machine storm test |
+| RD-06 resume by button/key/spoken phrase in dialogue | `controller.ts::isResumeCommand` | unit tests; spoken phrase via real ASR NOT RUN |
+| ING-01 path + SHA-256, aliases, relink | `library.py` | T01, T02 |
+| ING-02/03 per-page extraction, statuses, canonical order | `workers/extraction.py` | `test_text_extraction.py` |
+| ALN-01–04 alignment, cache, preview, gaps | `workers/alignment.py`, `library.py` | `test_alignment.py`, T07; ASR path NOT RUN |
+| ALN-05 geometry contract | `extraction.py::to_user_space`, `PdfView.tsx::vrect` | e2e T03 |
+| AI-01–03 scoped session, behaviour contract, verified citations | `sandbox.py`, `retrieval.py` | T08, T09 (mock) |
+| AI-04 voice turns | `SandboxPane.tsx`, `mic.ts`, `/api/sandbox/{id}/transcribe` | API-level only; real voice BLOCKED |
+| NOTE-01/02 note service, search, drafts | `notes.py`, `NotesPane.tsx` | T11, T12, filters test |
+| BND-01–04 | `docs/decisions/0003-three-stores-boundary.md` | T11, T12, boundary tests |
+| SEC-01–04 | `docs/SECURITY.md` | T13 |
+| NFR-01 responsiveness | — | Measurements (container only) |
+| NFR-02 recovery | jobs `interrupted`, relink, provider failure, draft recovery | T02, T10, T12; disk-full NOT RUN |
+| NFR-03 accessibility | labelled controls, keyboard map, text status chips, theme/size, separate volumes | keyboard e2e only; screen reader and contrast audit NOT RUN |
+| NFR-04 maintainability | pinned deps, migrations, ADRs, scripts | this file |
+| NFR-05 cost | token caps, no automatic retries | T10 budget test |
+
+## Defects found by the tests and fixed
+
+- A read-only SQLite handle could still `ATTACH` another database file → authoriser now denies it.
+- A whole drive (`/`, `C:\`) could be approved as a library folder → refused.
+- Text layer was not rotated on `/Rotate` pages, so text selection there was misplaced → fixed.
+- Microphone could stay claimed when an AI request began → state machine now releases it.
+- Coincidental word matches produced false cues in unrelated audio → density filter.
+
+## Known limitations
+
+- Alignment accuracy on human narration is unknown (T04).
+- Without a timed transcript or the optional speech-recognition install, a track can be played and
+  positioned but not highlighted.
+- "Explore" search is lexical and single-document. V2 exhaustive/systematic search does not exist yet.
+- Spoken AI replies use the browser's local voices only; none were available to test.
+- The mock interlocutor is a test device. It does not answer questions.
+- Layout heuristics are tuned to the fixtures; real scholarly layouts may be misordered.
+- Tags are lower-cased.
+
+## Blockers and what would clear them
+
+1. **T04** — one representative PDF chapter and its matching narration (5–10 minutes is enough;
+   a transcript is optional), plus permission to install faster-whisper and download its weights.
+2. **Real dialogue (T09/T10 on a model)** — a provider choice and key configured locally in `.env`
+   (never pasted into chat), with explicit cloud opt-in, or a local model server on loopback.
+3. **Windows** — run `scripts\setup.ps1`, `scripts\test.ps1` and `scripts\run.ps1 -Demo` on the desktop.
+
+## Next concrete action
+
+Run the three PowerShell scripts on the Windows desktop and report any failure; then supply the
+chapter and narration for T04. Next work package after V1 verification: WP6 (library scan and
+exhaustive lexical search).

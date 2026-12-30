@@ -1,0 +1,122 @@
+{
+ "format": "isre-timed-transcript/1",
+ "note": "Synthetic eSpeak NG speech. Segment times are exact synthesis boundaries.",
+ "granularity": "segment",
+ "segments": [
+  {
+   "text": "The Listening Reader.",
+   "start_ms": 0,
+   "end_ms": 1296
+  },
+  {
+   "text": "Reading a difficult text is rarely a single act.",
+   "start_ms": 1596,
+   "end_ms": 4490
+  },
+  {
+   "text": "The eye moves forward, the mind hesitates, and the reader returns to the page.",
+   "start_ms": 4790,
+   "end_ms": 9712
+  },
+  {
+   "text": "A voice that keeps moving can carry attention across the hard sentences.",
+   "start_ms": 10012,
+   "end_ms": 14401
+  },
+  {
+   "text": "This essay is a synthetic fixture written for software testing.",
+   "start_ms": 14701,
+   "end_ms": 18358
+  },
+  {
+   "text": "It makes no scholarly claim, and it quotes no published work.",
+   "start_ms": 18658,
+   "end_ms": 22578
+  },
+  {
+   "text": "Its only purpose is to provide known words in a known order.",
+   "start_ms": 22878,
+   "end_ms": 26353
+  },
+  {
+   "text": "Consider the word excavation.",
+   "start_ms": 26653,
+   "end_ms": 28759
+  },
+  {
+   "text": "An archaeologist does not know in advance which layer will matter, and a reader does not know in advance which passage will matter.",
+   "start_ms": 29059,
+   "end_ms": 36071
+  },
+  {
+   "text": "The significance of a find is recognised only when it is encountered, and that recognition belongs to the person who is digging, not to the instrument in their hand.",
+   "start_ms": 36371,
+   "end_ms": 45875
+  },
+  {
+   "text": "A narrated text has two clocks.",
+   "start_ms": 46175,
+   "end_ms": 48426
+  },
+  {
+   "text": "The first clock belongs to the audio, and it advances whether or not anyone is listening.",
+   "start_ms": 48726,
+   "end_ms": 54074
+  },
+  {
+   "text": "The second clock belongs to attention, and it stops whenever a phrase resists understanding.",
+   "start_ms": 54374,
+   "end_ms": 60008
+  },
+  {
+   "text": "When the two clocks drift apart, the reader returns to the page.",
+   "start_ms": 60308,
+   "end_ms": 64258
+  },
+  {
+   "text": "Interruption.",
+   "start_ms": 64558,
+   "end_ms": 65678
+  },
+  {
+   "text": "An interruption need not be a failure.",
+   "start_ms": 65978,
+   "end_ms": 68259
+  },
+  {
+   "text": "To pause at an exact passage, to ask what a phrase means, and to resume at the same position is a form of care.",
+   "start_ms": 68559,
+   "end_ms": 75286
+  },
+  {
+   "text": "The 3 conditions are simple: the place is kept, the question is free, and the note is the reader's own.",
+   "start_ms": 75586,
+   "end_ms": 81843
+  },
+  {
+   "text": "Ambiguity deserves particular patience.",
+   "start_ms": 82143,
+   "end_ms": 84937
+  },
+  {
+   "text": "The term dwelling may name a building, an activity, or a way of remaining with a thought.",
+   "start_ms": 85237,
+   "end_ms": 90160
+  },
+  {
+   "text": "A careful interlocutor says which sense the text supports and which sense is only a guess.",
+   "start_ms": 90460,
+   "end_ms": 96065
+  },
+  {
+   "text": "Nothing in this sample is true of any real author.",
+   "start_ms": 96365,
+   "end_ms": 99243
+  },
+  {
+   "text": "It ends here, with a final sentence that marks the end of the narrated section.",
+   "start_ms": 99543,
+   "end_ms": 104222
+  }
+ ]
+}

@@ -1,0 +1,112 @@
+import { expect, test } from "@playwright/test";
+import { api, audioMs, audioPaused, mode, openDemo, seekTo, trackIds } from "./helpers";
+
+test.beforeEach(async ({ page }) => { await openDemo(page); });
+
+for (const rate of [0.75, 1, 1.5]) {
+  test(`§6.4 highlight follows the audio clock within 250 ms at ${rate}x`, async ({ page, request }) => {
+    const { matched } = await trackIds(page, request);
+    const cues: any[] = (await (await request.get(`/api/tracks/${matched}/cues`)).json()).cues;
+    await seekTo(page, 9000);
+    await page.getByLabel("Speed").selectOption(String(rate));
+    await page.getByTestId("play").click();
+    await page.waitForSelector("[data-testid=highlight]");
+    // sample every animation frame: at which audio time does the highlight change?
+    const changes: { t: number; sig: string }[] = await page.evaluate((dur) => new Promise((res) => {
+      const a = document.querySelector<HTMLAudioElement>("[data-testid=audio]")!;
+      const out: { t: number; sig: string }[] = []; let prev: string | null = null; const t0 = performance.now();
+      const tick = () => {
+        const sig = [...document.querySelectorAll<HTMLElement>(".hl-layer .hl:not(.hl-flash)")]
+          .map((e) => e.closest<HTMLElement>(".pdf-page")!.dataset.page + ":" + e.style.left + "," + e.style.top).join("|");
+        if (sig !== prev) { out.push({ t: a.currentTime * 1000, sig }); prev = sig; }
+        if (performance.now() - t0 < dur) requestAnimationFrame(tick); else res(out);
+      };
+      tick();
+    }), Math.round(11000 / rate));
+    expect(await page.getByTestId("audio").evaluate((a: HTMLAudioElement) => a.playbackRate)).toBe(rate);
+    const starts = changes.slice(1).filter((c) => c.sig);
+    expect(starts.length).toBeGreaterThanOrEqual(2);
+    const lags = starts.map((c) => Math.min(...cues.map((q) => Math.abs(q.start_ms - c.t))));
+    console.log(`rate ${rate}: ${starts.length} highlight changes, max lag ${Math.max(...lags).toFixed(0)} ms (vs fixture cue table)`);
+    for (const lag of lags) expect(lag).toBeLessThanOrEqual(250);
+    // pause: the cue on screen is the one that contains the paused audio time
+    await page.getByTestId("pause").click();
+    expect(await audioPaused(page)).toBe(true);
+    const t = await audioMs(page);
+    const cue = cues.find((q) => q.start_ms <= t && t < q.end_ms);
+    const expected = cue ? cue.rects.reduce((n: number, g: any) => n + g.rects.length, 0) : 0;
+    await expect(page.locator(".hl-layer .hl:not(.hl-flash)")).toHaveCount(expected);
+  });
+}
+
+test("T02 position, speed and paused state survive a reload; never autoplays", async ({ page }) => {
+  await seekTo(page, 31000);
+  await page.getByLabel("Speed").selectOption("1.25");
+  await page.getByTestId("play").click();
+  await page.waitForTimeout(1500);
+  await page.getByTestId("pause").click();
+  const t = await audioMs(page);
+  expect(t).toBeGreaterThan(31500);
+  await page.waitForTimeout(300);
+  await page.reload();
+  await page.getByTestId("workspace").waitFor();
+  await expect.poll(() => audioMs(page)).toBeGreaterThan(0);
+  expect(Math.abs((await audioMs(page)) - t)).toBeLessThanOrEqual(250);
+  expect(await audioPaused(page)).toBe(true);
+  expect(await mode(page)).toBe("paused");
+  await expect(page.getByLabel("Speed")).toHaveValue("1.25");
+  await page.waitForTimeout(700);
+  expect(Math.abs((await audioMs(page)) - t)).toBeLessThanOrEqual(250);      // still not playing
+  // the library offers to continue from the same place
+  await page.getByLabel("Open library").click();
+  await expect(page.getByTestId("open-doc").first()).toContainText("Continue reading");
+});
+
+test("T02 closing the tab mid-playback keeps the position (checkpoint on pagehide)", async ({ page, context }) => {
+  await seekTo(page, 60000);
+  await page.getByTestId("play").click();
+  await page.waitForTimeout(1200);
+  const t = await audioMs(page);
+  const url = page.url();
+  await page.close({ runBeforeUnload: true });
+  const p2 = await context.newPage();
+  await p2.goto(url);
+  await p2.getByTestId("workspace").waitFor();
+  await expect.poll(() => audioMs(p2)).toBeGreaterThan(0);
+  const back = await audioMs(p2);
+  expect(back).toBeGreaterThanOrEqual(60000);
+  expect(Math.abs(back - t)).toBeLessThanOrEqual(5250);     // worst case: last 5 s periodic checkpoint
+  expect(await audioPaused(p2)).toBe(true);
+});
+
+test("T05 mismatched narration: no invented highlight in audio-only spans, gaps are reported", async ({ page, request }) => {
+  const { mismatched } = await trackIds(page, request);
+  await page.getByLabel("Chapter / track").selectOption(mismatched);
+  await expect.poll(() => page.getByTestId("audio").evaluate((a: HTMLAudioElement) => a.currentSrc)).toContain(mismatched);
+  await expect.poll(() => page.getByTestId("audio").evaluate((a: HTMLAudioElement) => a.readyState)).toBeGreaterThan(0);
+  await seekTo(page, 500);
+  await page.getByTestId("play").click();
+  await expect(page.getByTestId("unaligned")).toBeVisible();              // preamble is not in the text
+  await expect(page.locator(".hl-layer .hl")).toHaveCount(0);
+  expect(await audioPaused(page)).toBe(false);                             // audio keeps playing
+  await page.getByTestId("pause").click();
+  await seekTo(page, 8000);
+  await page.getByTestId("play").click();
+  await page.waitForSelector("[data-testid=highlight]");                   // realigns once the text resumes
+  await page.getByTestId("pause").click();
+  await page.getByTestId("alignment-report").click();
+  const gaps = page.getByTestId("gap-list").locator("li").filter({ hasText: /Spoken, not in text|In text, not narrated/ });
+  await expect(gaps).toHaveCount(4);
+  await expect(page.getByTestId("report")).toContainText("To pause at an exact passage");
+});
+
+test("keyboard: space toggles playback, Escape cancels, shortcuts ignored while typing", async ({ page }) => {
+  await page.getByTestId("pdf-host").focus();
+  await page.keyboard.press("Space");
+  await expect.poll(() => mode(page)).toBe("reading");
+  await page.keyboard.press("Space");
+  await expect.poll(() => mode(page)).toBe("paused");
+  await page.getByLabel("Search this document").fill("a b c");
+  expect(await mode(page)).toBe("paused");
+  expect(await audioPaused(page)).toBe(true);
+});

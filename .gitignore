@@ -1,0 +1,45 @@
+# Python
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Frontend
+frontend/node_modules/
+frontend/dist/
+frontend/test-results/
+frontend/playwright-report/
+
+# Local configuration and secrets (never commit)
+.env
+.env.*
+!.env.example
+
+# Application data, user material and anything derived from it (never commit)
+data/
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm
+backups/
+sandbox-exports/
+note-audio/
+/library/
+/private/
+
+# Only the synthetic fixtures under fixtures/ may contain PDFs or audio
+*.pdf
+*.mp3
+*.m4a
+*.m4b
+*.wav
+*.flac
+*.ogg
+!fixtures/**/*.pdf
+!fixtures/**/*.mp3
+!fixtures/**/*.wav
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/

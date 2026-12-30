@@ -1,0 +1,169 @@
+import { useCallback, useEffect, useState } from "react";
+import { api, fmtTime } from "./api";
+import { waitJob } from "./Workspace";
+
+/** Local library and import. Files are referenced where they are; nothing is copied or uploaded. */
+export function Library({ session, onOpen }: { session: any; onOpen(docId: string): void }) {
+  const [docs, setDocs] = useState<any[]>([]);
+  const [roots, setRoots] = useState<any[]>([]);
+  const [msg, setMsg] = useState<string | null>(null);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [rootPath, setRootPath] = useState("");
+  const [browse, setBrowse] = useState<any | null>(null);
+  const [pick, setPick] = useState<{ purpose: "pdf" | "audio" | "transcript" | "relink"; docId?: string } | null>(null);
+  const [edit, setEdit] = useState<any | null>(null);
+  const [trackForm, setTrackForm] = useState<any | null>(null);
+  const [job, setJob] = useState<any | null>(null);
+
+  const refresh = useCallback(async () => {
+    const [d, r] = await Promise.all([api.get("/api/documents"), api.get("/api/roots")]);
+    setDocs(d.documents);
+    setRoots(r.roots);
+  }, []);
+  useEffect(() => { void refresh().catch((e) => setMsg(e.message)); }, [refresh]);
+
+  const run = async (label: string, fn: () => Promise<void>) => {
+    setBusy(label); setMsg(null);
+    try { await fn(); } catch (e) { setMsg((e as Error).message); } finally { setBusy(null); setJob(null); void refresh().catch(() => {}); }
+  };
+  const openBrowser = async (purpose: "pdf" | "audio" | "transcript" | "relink", docId?: string) => {
+    if (!roots.length) { setMsg("Add an approved library folder first."); return; }
+    setPick({ purpose, docId });
+    setBrowse({ root: roots[0], ...(await api.get(`/api/browse?root_id=${roots[0].id}`)) });
+  };
+  const go = async (root: any, rel: string) => setBrowse({ root, ...(await api.get(`/api/browse?root_id=${root.id}&rel=${encodeURIComponent(rel)}`)) });
+
+  const choose = (f: any) => {
+    const p = pick!;
+    setPick(null); setBrowse(null);
+    if (p.purpose === "pdf") void run("Registering (hashing the file)…", async () => {
+      const r = await api.post("/api/documents/register", { path: f.path });
+      if (r.duplicate) setMsg("This exact file is already in the library; the new location was added as an alias.");
+      if (r.encrypted) setMsg("This PDF is encrypted. Open its card and enter the password to extract text.");
+      if (r.job_id) await waitJob(r.job_id, setJob);
+      setEdit(await api.get(`/api/documents/${r.document_id}`));
+    });
+    else if (p.purpose === "relink") void run("Checking file…", async () => { await api.post(`/api/documents/${p.docId}/relink`, { path: f.path }); setMsg("Relinked."); });
+    else if (p.purpose === "audio") setTrackForm((t: any) => ({ ...t, path: f.path, name: f.name }));
+    else setTrackForm((t: any) => ({ ...t, transcript_path: f.path, transcript_name: f.name }));
+  };
+
+  const kindWanted = pick?.purpose === "relink" ? "pdf" : pick?.purpose;
+
+  return (
+    <div className="library" data-testid="library">
+      <header className="topbar"><strong>ISRE</strong><span className="muted"> · Interactive Scholarly Reading Environment</span><span className="spacer" />
+        <span className="chip">Local only · AI: {session.provider.configured ? session.provider.name : "off"}</span></header>
+      <div className="lib-body">
+        {msg && <div className="banner" role="status">{msg} <button className="link" onClick={() => setMsg(null)}>Dismiss</button></div>}
+        {busy && <div className="banner" role="status" data-testid="busy">{busy} {job && job.total ? `${job.progress}/${job.total} ${job.message ?? ""}` : ""}
+          {job && <button onClick={() => api.post(`/api/jobs/${job.id}/cancel`)}>Cancel</button>}</div>}
+
+        <h1>Library</h1>
+        {!docs.length && <p>No documents yet. Add a PDF below{session.demo_available ? ", or try the synthetic sample." : "."}</p>}
+        <ul className="doc-list">
+          {docs.map((d) => {
+            const recent = d.tracks.filter((t: any) => t.progress).sort((a: any, b: any) => (b.progress.updated_at > a.progress.updated_at ? 1 : -1))[0];
+            const ex = d.extraction;
+            return (
+              <li key={d.id} className="doc" data-testid="doc-card">
+                <div className="doc-head">
+                  <div><strong>{d.title}</strong>{d.authors ? ` — ${d.authors}` : ""}{d.year ? ` (${d.year})` : ""}
+                    {d.metadata_status !== "confirmed" && <span className="tag warn"> metadata unconfirmed</span>}
+                    {d.version.file_status !== "ok" && <span className="tag warn"> source {d.version.file_status}</span>}</div>
+                  <button className="primary" data-testid="open-doc" onClick={() => onOpen(d.id)}>{recent ? `Continue reading · ${fmtTime(recent.progress.time_ms)}` : "Open"}</button>
+                </div>
+                <p className="muted small">{d.version.page_count ?? "?"} pages · {ex ? `text ${ex.status} (${Object.entries(ex.page_status_counts).map(([k, v]) => `${v} ${k.replace(/_/g, " ")}`).join(", ")})` : d.version.encrypted ? "encrypted — password needed" : "text not extracted"}
+                  {" · "}{d.version.paths[0]}</p>
+                <ul className="tracks">{d.tracks.map((t: any) => (
+                  <li key={t.id}>♪ {t.chapter_label} <span className="muted small">({t.filename}, {t.duration_ms ? fmtTime(t.duration_ms) : "?"}{t.page_start != null ? `, PDF pages ${t.page_start + 1}–${t.page_end + 1}` : ""})</span>{" "}
+                    {t.alignment ? <span className="tag">aligned {(t.alignment.stats.coverage * 100).toFixed(0)}% · {t.alignment.stats.skipped_text_gaps + t.alignment.stats.audio_only_gaps} gap(s)</span>
+                      : <span className="tag warn">not aligned</span>}{" "}
+                    <button className="link" onClick={() => run("Aligning narration…", async () => {
+                      const r = await api.post(`/api/tracks/${t.id}/align`, {});
+                      if (r.job_id) await waitJob(r.job_id, setJob);
+                    })}>{t.alignment ? "Re-align" : "Align"}</button></li>))}</ul>
+                <div className="row small">
+                  <button className="link" onClick={() => setEdit(d)}>Edit details</button>
+                  <button className="link" onClick={() => setTrackForm({ docId: d.id, pages: d.version.page_count, chapter_label: "", page_from: "", page_to: "" })}>Add narration</button>
+                  {d.version.file_status !== "ok" && <button className="link" onClick={() => openBrowser("relink", d.id)}>Relink file…</button>}
+                  {(!ex || ex.status !== "done") && <button className="link" onClick={() => run("Extracting text…", async () => {
+                    const password = d.version.encrypted ? window.prompt("PDF password (used once, not stored)") ?? undefined : undefined;
+                    const r = await api.post(`/api/documents/${d.id}/extract`, { password });
+                    await waitJob(r.job_id, setJob);
+                  })}>Extract text</button>}
+                </div>
+              </li>);
+          })}
+        </ul>
+
+        <h2>Add a document</h2>
+        <div className="row">
+          <button onClick={() => openBrowser("pdf")} data-testid="add-pdf">Choose a PDF from an approved folder…</button>
+          {session.demo_available && <button data-testid="load-demo" onClick={() => run("Loading synthetic sample…", async () => { const r = await api.post("/api/demo/load"); onOpen(r.document_id); })}>
+            Load the synthetic sample (not a real publication)</button>}
+        </div>
+        <h2>Approved folders</h2>
+        <p className="muted small">ISRE only reads files inside folders you approve here. Originals stay where they are and are never modified, copied or uploaded.</p>
+        <ul>{roots.map((r) => <li key={r.id}><code>{r.path}</code> {!r.online && <span className="tag warn">offline</span>}</li>)}</ul>
+        <form className="row" onSubmit={(e) => { e.preventDefault(); void run("Adding folder…", async () => { await api.post("/api/roots", { path: rootPath }); setRootPath(""); }); }}>
+          <input value={rootPath} onChange={(e) => setRootPath(e.target.value)} placeholder="Folder path, e.g. D:\Research\PDFs" aria-label="Folder path" size={50} />
+          <button type="submit" disabled={!rootPath.trim()}>Approve folder</button>
+        </form>
+        <h2>Backup</h2>
+        <button onClick={() => run("Backing up…", async () => { const r = await api.post("/api/backup"); setMsg(`Backup written to ${r.path} (${r.counts.notes} notes). Originals are not copied.`); })}>Back up notes and library data now</button>
+      </div>
+
+      {browse && pick && (
+        <div className="dialog" role="dialog" aria-label="Choose a file">
+          <h2>Choose {kindWanted === "pdf" ? "a PDF" : kindWanted === "audio" ? "a narration file" : "a transcript"}</h2>
+          <div className="row">{roots.map((r) => <button key={r.id} aria-pressed={browse.root.id === r.id} onClick={() => go(r, "")}>{r.path}</button>)}</div>
+          <p className="muted small">{browse.root.path}/{browse.rel}</p>
+          <ul className="files">
+            {browse.rel && <li><button className="link" onClick={() => go(browse.root, browse.rel.split("/").slice(0, -1).join("/"))}>↑ Up</button></li>}
+            {browse.dirs.map((d: string) => <li key={d}><button className="link" onClick={() => go(browse.root, (browse.rel ? browse.rel + "/" : "") + d)}>📁 {d}</button></li>)}
+            {browse.files.filter((f: any) => f.kind === kindWanted).map((f: any) => <li key={f.path}><button className="link" data-testid="file" onClick={() => choose(f)}>{f.name}</button> <span className="muted small">{(f.size / 1e6).toFixed(1)} MB</span></li>)}
+          </ul>
+          <button onClick={() => { setBrowse(null); setPick(null); }}>Cancel</button>
+        </div>
+      )}
+
+      {edit && (
+        <div className="dialog" role="dialog" aria-label="Document details">
+          <h2>Confirm bibliographic details</h2>
+          <p className="muted small">Values read from the PDF are unconfirmed until you save them. Leave unknown fields empty — nothing is invented.</p>
+          <form onSubmit={(e) => { e.preventDefault(); const f = new FormData(e.currentTarget); const body: any = { confirmed: true };
+            f.forEach((v, k) => { body[k] = String(v).trim() || null; });
+            void run("Saving…", async () => { await api.put(`/api/documents/${edit.id}/metadata`, body); setEdit(null); }); }}>
+            {["title", "authors", "year", "edition", "publisher", "doi", "isbn"].map((k) => (
+              <label key={k}>{k === "doi" || k === "isbn" ? k.toUpperCase() : k[0].toUpperCase() + k.slice(1)} <input name={k} defaultValue={edit[k] ?? ""} /></label>))}
+            {edit.pages && <details><summary>Page labels ({edit.pages.length} pages)</summary>
+              <p className="small">{edit.pages.map((p: any) => `PDF ${p.page_index + 1} → ${p.printed_label ? "“" + p.printed_label + "” (detected, unconfirmed)" : "no label"} [${p.status.replace(/_/g, " ")}]`).join(" · ")}</p></details>}
+            <div className="row"><button className="primary" type="submit">Confirm and save</button><button type="button" onClick={() => setEdit(null)}>Later</button></div>
+          </form>
+        </div>
+      )}
+
+      {trackForm && !pick && (
+        <div className="dialog" role="dialog" aria-label="Add narration">
+          <h2>Add narration</h2>
+          <p><button onClick={() => openBrowser("audio")}>Choose audio…</button> {trackForm.name ?? <span className="muted">MP3, M4A/M4B or WAV</span>}</p>
+          <p><button onClick={() => openBrowser("transcript")}>Choose timed transcript (optional)…</button> {trackForm.transcript_name ?? <span className="muted">JSON with timestamps; otherwise local speech recognition is used</span>}</p>
+          <label>Chapter label <input value={trackForm.chapter_label} onChange={(e) => setTrackForm({ ...trackForm, chapter_label: e.target.value })} /></label>
+          <div className="row"><label>From PDF page <input type="number" min={1} max={trackForm.pages} value={trackForm.page_from} onChange={(e) => setTrackForm({ ...trackForm, page_from: e.target.value })} /></label>
+            <label>to PDF page <input type="number" min={1} max={trackForm.pages} value={trackForm.page_to} onChange={(e) => setTrackForm({ ...trackForm, page_to: e.target.value })} /></label></div>
+          <p className="muted small">Use physical PDF page numbers (1–{trackForm.pages}). Leave empty to match against the whole document.</p>
+          <div className="row">
+            <button className="primary" disabled={!trackForm.path} onClick={() => { const t = trackForm; setTrackForm(null); void run("Attaching and aligning…", async () => {
+              const r = await api.post(`/api/documents/${t.docId}/tracks`, { path: t.path, transcript_path: t.transcript_path ?? null, chapter_label: t.chapter_label || null,
+                page_start: t.page_from ? Number(t.page_from) - 1 : null, page_end: t.page_to ? Number(t.page_to) - 1 : null });
+              const a = await api.post(`/api/tracks/${r.track_id}/align`, {});
+              if (a.job_id) await waitJob(a.job_id, setJob);
+            }); }}>Attach and align</button>
+            <button onClick={() => setTrackForm(null)}>Cancel</button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

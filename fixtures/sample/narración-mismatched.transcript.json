@@ -1,0 +1,97 @@
+{
+ "format": "isre-timed-transcript/1",
+ "note": "Synthetic speech that deliberately diverges from the PDF.",
+ "granularity": "segment",
+ "segments": [
+  {
+   "text": "This is a synthetic test recording.",
+   "start_ms": 0,
+   "end_ms": 2319
+  },
+  {
+   "text": "It begins part of the way through the essay.",
+   "start_ms": 2619,
+   "end_ms": 5019
+  },
+  {
+   "text": "Consider the word excavation.",
+   "start_ms": 5319,
+   "end_ms": 7426
+  },
+  {
+   "text": "An archaeologist does not know in advance which layer will matter, and a reader does not know in advance which passage will matter.",
+   "start_ms": 7726,
+   "end_ms": 14737
+  },
+  {
+   "text": "The significance of a find is recognised only when it is encountered, and that recognition belongs to the person who is digging, not to the instrument in their hand.",
+   "start_ms": 15037,
+   "end_ms": 24542
+  },
+  {
+   "text": "A narrated text has two clocks.",
+   "start_ms": 24842,
+   "end_ms": 27093
+  },
+  {
+   "text": "The first clock belongs to the audio, and it advances whether or not anyone is listening.",
+   "start_ms": 27393,
+   "end_ms": 32740
+  },
+  {
+   "text": "The second clock belongs to attention, and it stops whenever a phrase resists understanding.",
+   "start_ms": 33040,
+   "end_ms": 38675
+  },
+  {
+   "text": "When the two clocks drift apart, the reader returns to the page.",
+   "start_ms": 38975,
+   "end_ms": 42925
+  },
+  {
+   "text": "A brief aside from the narrator, which does not appear anywhere in the printed text.",
+   "start_ms": 43225,
+   "end_ms": 47847
+  },
+  {
+   "text": "Interruption.",
+   "start_ms": 48147,
+   "end_ms": 49267
+  },
+  {
+   "text": "An interruption need not be a failure.",
+   "start_ms": 49567,
+   "end_ms": 51848
+  },
+  {
+   "text": "The 3 conditions are simple: the place is kept, the question is free, and the note is the reader's own.",
+   "start_ms": 52148,
+   "end_ms": 58404
+  },
+  {
+   "text": "Ambiguity deserves particular patience.",
+   "start_ms": 58704,
+   "end_ms": 61498
+  },
+  {
+   "text": "The term dwelling may name a building, an activity, or a way of remaining with a thought.",
+   "start_ms": 61798,
+   "end_ms": 66722
+  },
+  {
+   "text": "A careful interlocutor says which sense the text supports and which sense is only a guess.",
+   "start_ms": 67022,
+   "end_ms": 72627
+  },
+  {
+   "text": "Nothing in this sample is true of any real author.",
+   "start_ms": 72927,
+   "end_ms": 75805
+  },
+  {
+   "text": "It ends here, with a final sentence that marks the end of the narrated section.",
+   "start_ms": 76105,
+   "end_ms": 80784
+  }
+ ]
+}
