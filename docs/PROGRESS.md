@@ -24,6 +24,7 @@ no real AI provider and no Windows run have been verified).
 | `cd frontend && npm audit` | 0 vulnerabilities |
 | `.venv/bin/python scripts/measure_perf.py --pages 300` | see "Measurements" |
 | `git diff --check` | clean |
+| Fresh `git clone` → venv + `pip install -r requirements.txt` + `npm ci` + `npm run build` → `pytest -q` | setup 12 s; **66 passed** (Linux; confirms the committed files are sufficient) |
 
 ## Work packages
 
