@@ -40,7 +40,8 @@ Reported by the researcher; not observed directly by the build agent.
 | Note | Typed note saved with a link to its passage; no sandbox text in the notes list. |
 | `scripts\test.ps1` (backend part) | **65 passed, 1 failed.** The failure was a test defect: it used a Linux-only path (`/etc/passwd`), which does not exist on Windows, so the request was refused with 404 instead of the 400/403 the test expected. The application behaved correctly. Test rewritten to be platform-neutral; re-run on Windows pending. The script stopped at this failure, so the frontend unit tests and type check did not run. |
 | Reopen at saved position, lock message | Confirmed working after the two interface fixes. |
-| Not yet done on Windows | a clean `scripts\test.ps1` run, the browser test suite, the mismatched track, dictation, backup/restore, relink, real PDF/audio. |
+| `scripts\test.ps1` after the fixes | **All suites passed**: backend 71 passed with none skipped (so the Tesseract tests ran, on the synthetic scan), frontend unit tests 13 passed, type check clean. |
+| Not yet done on Windows | the browser test suite, the mismatched track, dictation, backup/restore, relink, real PDF/audio. |
 
 The build agent separately confirmed that the pinned requirements install and all 66 backend tests pass
 on Python 3.14 (Linux). Node 24 is verified only by the successful Windows build.
