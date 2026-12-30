@@ -12,6 +12,9 @@ person's voice, no personal data. These are the only PDFs/audio files permitted 
 | `layout/layout-cases.pdf` | p1 two-column with heading; p2 cropped (CropBox inset); p3 `/Rotate 90`; p4 blank; p5 image-only "scan" with no text layer. |
 | `layout/encrypted.pdf` | Password-protected (`fixture-password`). |
 
+`scan/scanned-essay.pdf` is the sample essay turned into four page images with no text layer (150 dpi grey
+JPEG). It is a clean simulated scan: no skew, stains, stamps or two-page spreads.
+
 Regenerate (developer machine only; needs `espeak-ng` and `ffmpeg` on PATH):
 
     python scripts/make_fixtures.py

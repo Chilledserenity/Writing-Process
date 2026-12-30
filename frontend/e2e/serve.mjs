@@ -11,7 +11,7 @@ const py = [join(repo, ".venv", "Scripts", "python.exe"), join(repo, ".venv", "b
 const dataRoot = mkdtempSync(join(tmpdir(), "isre-e2e-"));
 const child = spawn(py, ["-m", "backend.app.cli", "serve", "--port", "8799", "--data-root", dataRoot], {
   cwd: repo, stdio: "inherit",
-  env: { ...process.env, ISRE_PROVIDER: "mock", ISRE_TRANSCRIBER: "mock", ISRE_PROVIDER_API_KEY: "" },
+  env: { ...process.env, ISRE_PROVIDER: "mock", ISRE_TRANSCRIBER: "mock", ISRE_OCR: "off", ISRE_PROVIDER_API_KEY: "" },
 });
 const stop = () => { child.kill(); try { rmSync(dataRoot, { recursive: true, force: true }); } catch { /* best effort */ } process.exit(0); };
 process.on("SIGTERM", stop);

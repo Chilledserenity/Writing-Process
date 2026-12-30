@@ -285,17 +285,18 @@ class Library:
         path = self.file_for_version(ver["id"])
         password = (self.jobs.secrets.get(ctx.id) or {}).get("password")
         n, _ = ex.page_count(str(path), password)
+        ocr = ex.find_tesseract()
         rev = (self.db.one("SELECT COALESCE(MAX(revision),0) FROM extraction_run WHERE version_id=?", (ver["id"],))[0]) + 1
         eid = new_id()
         with self.db.tx() as c:
             c.execute("INSERT INTO extraction_run(id,version_id,revision,engine,engine_version,status,created_at) VALUES(?,?,?,?,?,?,?)",
-                      (eid, ver["id"], rev, ex.ENGINE, ex.engine_version(), "running", now()))
+                      (eid, ver["id"], rev, ex.ENGINE, ex.engine_version(ocr), "running", now()))
             c.execute("UPDATE document_version SET page_count=?, encrypted=? WHERE id=?", (n, int(bool(password)), ver["id"]))
         pages = []
-        for res in ex.extract_pages(str(path), password, should_cancel=ctx.cancelled):
+        for res in ex.extract_pages(str(path), password, should_cancel=ctx.cancelled, ocr=ocr):
             pages.append(res)
-            if len(pages) % 5 == 0 or len(pages) == n:
-                ctx.progress(len(pages), n, "extracting pages")
+            if res.ocr or len(pages) % 5 == 0 or len(pages) == n:
+                ctx.progress(len(pages), n, "reading scanned pages" if res.ocr else "extracting pages")
         ctx.check()
         asm = ex.assemble(pages)
         norm_by_page: dict[int, list[str]] = {}

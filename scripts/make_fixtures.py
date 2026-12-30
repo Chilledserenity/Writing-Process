@@ -275,6 +275,23 @@ def make_layout_pdf(path: Path):
     c.save()
 
 
+def make_scanned_pdf(src: Path, path: Path, dpi: int = 150):
+    """A simulated scan of `src`: every page is one grey JPEG image, with no text layer at all."""
+    import pdfplumber
+    from reportlab.lib.utils import ImageReader
+    c = canvas.Canvas(str(path), invariant=1)
+    with pdfplumber.open(str(src)) as pdf:
+        for p in pdf.pages:
+            img = p.to_image(resolution=dpi, antialias=True).original.convert("L")
+            buf = io.BytesIO()
+            img.save(buf, format="JPEG", quality=55)
+            buf.seek(0)
+            c.setPageSize((float(p.width), float(p.height)))
+            c.drawImage(ImageReader(buf), 0, 0, width=float(p.width), height=float(p.height))
+            c.showPage()
+    c.save()
+
+
 def make_encrypted_pdf(path: Path):
     from reportlab.lib.pdfencrypt import StandardEncryption
 
@@ -335,6 +352,8 @@ def main():
     make_sample_pdf(sample / "Sämple Essay – On Reading Aloud.pdf")
     make_layout_pdf(layout / "layout-cases.pdf")
     make_encrypted_pdf(layout / "encrypted.pdf")
+    (FIX / "scan").mkdir(parents=True, exist_ok=True)
+    make_scanned_pdf(sample / "Sämple Essay – On Reading Aloud.pdf", FIX / "scan" / "scanned-essay.pdf")
     if args.no_audio:
         return
     if not (shutil.which("espeak-ng") and shutil.which("ffmpeg")):

@@ -1,7 +1,8 @@
 """Page-by-page PDF text extraction with geometry, reading order and roles (ING-02, ING-03).
 
-Engine: pdfplumber (MIT) on pdfminer.six. No OCR in this pilot: pages without a text
-layer are reported as `needs_review` (never as searched) — see docs/decisions/0002.
+Engine: pdfplumber (MIT) on pdfminer.six. Pages without a text layer are read with the local
+Tesseract program when it is installed (docs/decisions/0007); otherwise they are reported as
+`needs_review`, never as searched.
 
 Geometry contract: every rectangle leaving this module is [x0, y0, x1, y1] in PDF user
 space — points, origin at the bottom-left of the UNROTATED MediaBox coordinate system.
@@ -9,8 +10,15 @@ The renderer (PDF.js viewport) applies crop, rotation and zoom.
 """
 from __future__ import annotations
 
+import csv
+import io
+import os
 import re
+import shutil
 import statistics
+import subprocess
+import tempfile
+from pathlib import Path
 from collections import Counter
 from dataclasses import dataclass, field
 from typing import Callable, Iterator
@@ -24,9 +32,10 @@ _CAPTION = re.compile(r"^(Figure|Fig\.|Table|Plate)\s+\d", re.IGNORECASE)
 _REF_HEAD = re.compile(r"^(references|bibliography|works cited)$", re.IGNORECASE)
 
 
-def engine_version() -> str:
+def engine_version(ocr: str | None = None) -> str:
     import pdfplumber
-    return pdfplumber.__version__
+    tv = tesseract_version(ocr)
+    return pdfplumber.__version__ + (f" + tesseract {tv}" if tv else "")
 
 
 @dataclass
@@ -74,6 +83,8 @@ class PageResult:
     status_reason: str | None = None
     error: str | None = None
     order_uncertain: bool = False
+    ocr: bool = False
+    ocr_confidence: float | None = None
     blocks: list[list[Line]] = field(default_factory=list)   # reading order
 
     @property
@@ -238,9 +249,99 @@ def layout_page(words: list[dict], width, height, rotation, mb) -> tuple[list[li
     return blocks, printed, uncertain
 
 
+# ----------------------------------------------------------------- OCR (scanned pages)
+
+OCR_DPI = 300
+OCR_MIN_WORD_CONF = 30        # below this a "word" is usually a speck or a picture fragment
+OCR_REVIEW_CONF = 75          # page mean below this is flagged for review
+
+
+def find_tesseract() -> str | None:
+    """Locate the local Tesseract program. ISRE_OCR=off disables OCR; ISRE_TESSERACT overrides the path."""
+    if os.environ.get("ISRE_OCR", "auto").lower() in ("off", "0", "no", "none"):
+        return None
+    cands = [os.environ.get("ISRE_TESSERACT"), shutil.which("tesseract")]
+    for base in (os.environ.get("ProgramFiles"), os.environ.get("ProgramFiles(x86)"), os.environ.get("LOCALAPPDATA")):
+        if base:
+            cands.append(str(Path(base) / "Tesseract-OCR" / "tesseract.exe"))
+            cands.append(str(Path(base) / "Programs" / "Tesseract-OCR" / "tesseract.exe"))
+    for c in cands:
+        if c and Path(c).is_file():
+            return c
+    return None
+
+
+def tesseract_version(exe: str | None) -> str | None:
+    if not exe:
+        return None
+    try:
+        out = subprocess.run([exe, "--version"], capture_output=True, text=True, timeout=20)
+        first = (out.stdout or out.stderr).splitlines()[0].strip()
+        return first.replace("tesseract", "").strip().lstrip("v") or "unknown"
+    except Exception:
+        return None
+
+
+def ocr_words(image, exe: str, lang: str = "eng", timeout: int = 180) -> tuple[list[dict], float]:
+    """Run Tesseract on a PIL image. Returns (words with pixel boxes, mean word confidence).
+    Each word carries the height of its text line, so short words are not mistaken for note markers."""
+    with tempfile.TemporaryDirectory(prefix="isre-ocr-") as tmp:
+        png = Path(tmp) / "page.png"
+        image.convert("L").save(png)
+        proc = subprocess.run([exe, str(png), "stdout", "--psm", "1", "--dpi", str(OCR_DPI), "-l", lang, "tsv"],
+                              capture_output=True, timeout=timeout)
+    if proc.returncode != 0:
+        raise RuntimeError("text recognition failed: " + proc.stderr.decode("utf-8", "replace").strip()[-200:])
+    rows = list(csv.DictReader(io.StringIO(proc.stdout.decode("utf-8", "replace")), delimiter="\t", quoting=csv.QUOTE_NONE))
+    line_h: dict[tuple, float] = {}
+    for r in rows:
+        if r.get("level") == "4":
+            line_h[(r["block_num"], r["par_num"], r["line_num"])] = float(r["height"])
+    words, confs = [], []
+    for r in rows:
+        if r.get("level") != "5":
+            continue
+        text = (r.get("text") or "").strip()
+        try:
+            conf = float(r["conf"])
+            x, y, w, h = (float(r[k]) for k in ("left", "top", "width", "height"))
+        except (KeyError, ValueError):
+            continue
+        if not text or conf < OCR_MIN_WORD_CONF or not any(ch.isalnum() for ch in text):
+            continue
+        if len(text) > 2 and h > 3 * w:            # sideways text (spine stamps, rotated notes)
+            continue
+        words.append({"text": text, "x0": x, "top": y, "x1": x + w, "bottom": y + h, "conf": conf,
+                      "line_h": line_h.get((r["block_num"], r["par_num"], r["line_num"]), h)})
+        confs.append(conf)
+    return words, (sum(confs) / len(confs) if confs else 0.0)
+
+
+def _ocr_page(p, res: PageResult, exe: str, dw: float, dh: float) -> None:
+    """Recognise an image-only page. Pixel boxes are scaled to pdfplumber display space, so the
+    same layout and geometry code is used as for pages with a text layer."""
+    img = p.to_image(resolution=OCR_DPI, antialias=True).original
+    sx, sy = dw / img.width, dh / img.height
+    raw, mean = ocr_words(img, exe)
+    words = [{"text": w["text"], "x0": w["x0"] * sx, "x1": w["x1"] * sx, "top": w["top"] * sy, "bottom": w["bottom"] * sy,
+              "size": round(w["line_h"] * sy * 0.72, 1), "fontname": ""} for w in raw]
+    if not words:
+        res.status, res.status_reason = "needs_review", "image-only page: text recognition found no words (illustration or unreadable scan)"
+        return
+    res.blocks, res.printed_label, res.order_uncertain = layout_page(words, dw, dh, res.rotation, res.mediabox)
+    res.ocr, res.ocr_confidence = True, round(mean, 1)
+    if mean < OCR_REVIEW_CONF or res.order_uncertain:
+        res.status = "needs_review"
+        res.status_reason = (f"text recognised from the page image with low confidence ({mean:.0f}%)" if mean < OCR_REVIEW_CONF
+                             else "text recognised from the page image; reading order uncertain")
+    else:
+        res.status, res.status_reason = "ocr_ok", f"text recognised from the page image (confidence {mean:.0f}%)"
+
+
 def extract_pages(path: str, password: str | None = None, pages: range | None = None,
-                  should_cancel: Callable[[], bool] = lambda: False) -> Iterator[PageResult]:
-    """Yield one PageResult per requested page. A failure on one page never aborts the rest."""
+                  should_cancel: Callable[[], bool] = lambda: False, ocr: str | None = None) -> Iterator[PageResult]:
+    """Yield one PageResult per requested page. A failure on one page never aborts the rest.
+    `ocr` is the path of the Tesseract program, or None to leave image-only pages unread."""
     import pdfplumber
     from pdfminer.pdfdocument import PDFPasswordIncorrect
     from pdfplumber.utils.exceptions import PdfminerException
@@ -273,8 +374,10 @@ def extract_pages(path: str, password: str | None = None, pages: range | None = 
                         words, dw, dh, res.rotation, res.mediabox)
                     res.status = "needs_review" if res.order_uncertain else "native_ok"
                     res.status_reason = "reading order uncertain" if res.order_uncertain else None
+                elif p.images and ocr:
+                    _ocr_page(p, res, ocr, dw, dh)
                 elif p.images:
-                    res.status, res.status_reason = "needs_review", "image-only page: no text layer; OCR not available in this build"
+                    res.status, res.status_reason = "needs_review", "image-only page: no text layer; OCR not available (Tesseract is not installed or is switched off)"
                 elif p.chars or p.curves or p.rects or p.lines:
                     res.status, res.status_reason = "needs_review", "graphics without extractable text"
                 else:

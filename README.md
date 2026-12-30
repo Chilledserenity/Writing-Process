@@ -27,7 +27,10 @@ test, is in [`docs/PROGRESS.md`](docs/PROGRESS.md). Requirements: [`PROJECT_SPEC
   kept; provenance labels; search, filters, Markdown/JSON export. The AI cannot write notes.
 - **Backup/restore** — databases plus a manifest of original files and hashes.
 
-Not built yet: OCR, multi-book search, exhaustive/systematic search (V2), concept network and document
+- **Scanned pages** — pages that are pictures of text are read on this computer with Tesseract, if it is
+  installed, and marked as recognised text. Without Tesseract they are reported as unread, never as searched.
+
+Not built yet: multi-book search, exhaustive/systematic search (V2), concept network and document
 assembly (V3).
 
 ## Requirements
@@ -81,6 +84,13 @@ name order; files already attached are skipped, and files without timing play wi
 
 Timed transcript format (`.json`): `{"format": "isre-timed-transcript/1", "segments": [{"text": "…",
 "start_ms": 0, "end_ms": 4200}, …]}` — segments may be sentences or single words.
+
+### Scanned PDFs
+
+Install Tesseract once (Windows: `winget install UB-Mannheim.TesseractOCR`; it is found automatically in
+`C:\Program Files\Tesseract-OCR`). Pages that already carry a text layer are not re-read. A document added
+before Tesseract was installed shows a "Read scanned pages" link on its library card. `ISRE_OCR=off`
+switches recognition off; `ISRE_TESSERACT` sets the program path. Nothing leaves the computer.
 
 ## Configuration
 

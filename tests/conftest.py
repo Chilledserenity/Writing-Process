@@ -93,6 +93,22 @@ class Env:
         self.core.close()
 
 
+@pytest.fixture(autouse=True)
+def ocr_off_by_default(monkeypatch):
+    """Results must not depend on whether Tesseract happens to be installed. OCR tests opt in."""
+    monkeypatch.setenv("ISRE_OCR", "off")
+
+
+@pytest.fixture
+def ocr(monkeypatch):
+    from backend.workers import extraction as ex
+    monkeypatch.setenv("ISRE_OCR", "auto")
+    exe = ex.find_tesseract()
+    if not exe:
+        pytest.skip("Tesseract is not installed on this machine: OCR tests NOT RUN")
+    return exe
+
+
 @pytest.fixture
 def env(tmp_path):
     e = Env(tmp_path)

@@ -11,6 +11,7 @@ from fastapi import FastAPI, Request
 from fastapi.responses import FileResponse, JSONResponse, Response
 from pydantic import BaseModel, Field
 
+from backend.workers import extraction as ex_worker
 from backend.workers.transcribe import TranscriberUnavailable, make_transcriber
 
 from . import __version__
@@ -261,6 +262,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 "provider": core.sandbox.provider_info(),
                 "dictation": {"engine": core.dictation.name, "available": core.dictation.available,
                               "note": "Test-only mock transcription engine" if core.dictation.name == "mock" else None},
+                "ocr": {"available": ex_worker.find_tesseract() is not None},
                 "data_root": str(settings.data_root), "demo_available": (REPO_ROOT / "fixtures" / "sample").is_dir()}
 
     @app.put("/api/mode")

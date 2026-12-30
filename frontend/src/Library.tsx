@@ -92,6 +92,12 @@ export function Library({ session, onOpen }: { session: any; onOpen(docId: strin
                     const r = await api.post(`/api/documents/${d.id}/extract`, { password });
                     await waitJob(r.job_id, setJob);
                   })}>Extract text</button>}
+                  {ex?.status === "done" && ex.page_status_counts.needs_review > 0 && session?.ocr?.available && <button className="link" data-testid="read-scans" title="Reads pages that are pictures of text, using the Tesseract program on this computer. Narration is matched again afterwards."
+                    onClick={() => run("Reading scanned pages…", async () => {
+                      const r = await api.post(`/api/documents/${d.id}/extract`, {});
+                      await waitJob(r.job_id, setJob);
+                      for (const t of d.tracks) { const a = await api.post(`/api/tracks/${t.id}/align`, {}); if (a.job_id) await waitJob(a.job_id, setJob); }
+                    })}>Read scanned pages</button>}
                 </div>
               </li>);
           })}

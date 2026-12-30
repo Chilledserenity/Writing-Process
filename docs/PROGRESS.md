@@ -17,7 +17,7 @@ no real AI provider and no Windows run have been verified).
 
 | Command | Result |
 |---|---|
-| `.venv/bin/python -m pytest -q` | **67 passed** |
+| `.venv/bin/python -m pytest -q` | **71 passed** (includes 3 text-recognition tests that are skipped where Tesseract is absent) |
 | `cd frontend && npm test` (Vitest) | **13 passed** |
 | `cd frontend && npm run typecheck` | clean |
 | `cd frontend && npm run e2e` (build + Playwright, `--trace off`) | **14 passed** |
@@ -73,7 +73,7 @@ fixtures in the Linux container** unless stated; parts not covered are listed, n
 | T03 streaming and layout geometry | PASS (synthetic) | `test_T03_*` (Range bytes exact; 48 MB file hashed and served with < 8 MB extra memory); e2e "T03 highlight geometry" (two-column, cropped, rotated at 3 zoom levels; checked against PDF.js text layer and against rendered ink) | 300 MB file and real scanned book: NOT RUN. **Human inspection of complex geometry required by §6.4: NOT RUN.** |
 | T04 real 5–10 min narration, ≥30 labelled boundaries | **BLOCKED** | — | Needs a real PDF + narration from the researcher and a speech-recognition run. Nothing measured. |
 | T05 repeated phrase, omissions, insertions, mid-book start | PASS (synthetic) | `tests/test_alignment.py` (all 4 deliberate gaps reported, no cue inside them, repeated phrase resolved); e2e "T05 mismatched narration" | Only via timed transcript, not via recognition of the audio. |
-| T06 native/scanned/blank/page-spanning | PASS (synthetic) | `tests/test_text_extraction.py`; e2e search shows "1 page(s) could not be searched" | OCR deliberately deferred and shown as unsupported. A corrupt ("failed") page is not in the fixtures. |
+| T06 native/scanned/blank/page-spanning | PASS (synthetic) | `tests/test_text_extraction.py`; `tests/test_ocr.py` (4 tests, Tesseract 5.3.4 on Linux: a simulated 4-page scan is read, words within 6 pt of their true position, narration aligns with > 95 % of spoken words matched; without Tesseract the same pages are reported unread); e2e search shows "1 page(s) could not be searched" with recognition off | Real library scan: NOT RUN. Windows Tesseract: NOT RUN. Correction of recognised text is not built. A corrupt ("failed") page is not in the fixtures. |
 | T07 seek to text, manual cue, replace audio, cache | PASS | `test_T07_*`, `test_alignment_preview_*` | "Play from selection" button in the UI is not covered by an automated test. |
 | T08 ask, freeze, browse, cancel, resume exact | PASS (mock) | `tests/test_sandbox.py::test_T08_*`; e2e "T08 ask -> discuss -> browse -> resume" (resume within 250 ms asserted); e2e mic test | Spoken replies (browser speech synthesis) not exercised: headless Chromium has no voices. |
 | T09 evidence IDs, fake quote/page/ID, scope | PASS (mock) | `test_T09_*`; e2e "T09 fabricated citations are visibly rejected" | Behaviour of a real model unknown. |
@@ -147,6 +147,9 @@ fixtures in the Linux container** unless stated; parts not covered are listed, n
 - The mock interlocutor is a test device. It does not answer questions.
 - Layout heuristics are tuned to the fixtures; real scholarly layouts may be misordered.
 - Tags are lower-cased.
+- Text recognition is tested only on a clean simulated scan. Not handled: two facing pages in one image,
+  sideways pages, library watermarks, languages other than English, and correcting misread words.
+  Small page numbers at the foot of a scanned page may be missed, so printed page labels can be absent.
 
 ## Blockers and what would clear them
 
