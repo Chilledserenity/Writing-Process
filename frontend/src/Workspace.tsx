@@ -166,11 +166,21 @@ export function Workspace({ docId, session, onHome }: { docId: string; session: 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [trackId]);
 
+  // After reopening, bring the page that holds the saved position into view (once), without playing.
+  const showRestored = useRef(false);
+  useEffect(() => {
+    if (!showRestored.current || !align || !numPages) return;
+    const c = cueAt(align.cues, timeMs) ?? lastCueBefore(align.cues, timeMs);
+    showRestored.current = false;
+    if (c?.page_index != null) pdf.current?.scrollToPage(c.page_index);
+  }, [align, numPages, timeMs]);
+
   function applyRestore() {
     const a = audio.current;
     if (!a || restoreTo.current == null) return;
     a.currentTime = restoreTo.current / 1000;      // restored PAUSED: nothing here calls play()
     restoreTo.current = null;
+    showRestored.current = true;
     syncClock();
   }
 

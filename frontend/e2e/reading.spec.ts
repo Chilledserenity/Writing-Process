@@ -55,6 +55,9 @@ test("T02 position, speed and paused state survive a reload; never autoplays", a
   expect(await audioPaused(page)).toBe(true);
   expect(await mode(page)).toBe("paused");
   await expect(page.getByLabel("Speed")).toHaveValue("1.25");
+  // the page holding the saved position is brought into view, not the title page
+  await expect.poll(() => page.getByTestId("pdf-host").evaluate((el) => el.scrollTop)).toBeGreaterThan(200);
+  await expect(page.getByTestId("page-label")).not.toContainText("PDF 1/4");
   await page.waitForTimeout(700);
   expect(Math.abs((await audioMs(page)) - t)).toBeLessThanOrEqual(250);      // still not playing
   // the library offers to continue from the same place
