@@ -15,6 +15,7 @@ export interface Ctx {
 }
 
 const RATES = [0.75, 1, 1.25, 1.5, 1.75, 2];
+const LOCK_HINT = "Track and position are locked while the sandbox or a note holds your place. Resume reading, or end the session, to change them.";
 
 export function Workspace({ docId, session, onHome }: { docId: string; session: any; onHome(): void }) {
   const [doc, setDoc] = useState<any>(null);
@@ -382,7 +383,7 @@ export function Workspace({ docId, session, onHome }: { docId: string; session: 
       <footer className="transport" aria-label="Narration controls">
         {doc.tracks.length ? (
           <>
-            <select value={trackId ?? ""} aria-label="Chapter / track" disabled={interrupted}
+            <select value={trackId ?? ""} aria-label="Chapter / track" disabled={interrupted} title={interrupted ? LOCK_HINT : undefined}
               onChange={(e) => { checkpoint(); dispatch({ type: "PAUSE" }); setTrackId(e.target.value); }}>
               {doc.tracks.map((t: any) => <option key={t.id} value={t.id}>{t.chapter_label}</option>)}
             </select>
@@ -407,6 +408,7 @@ export function Workspace({ docId, session, onHome }: { docId: string; session: 
           </>
         ) : <span className="muted">No narration attached. Add a track from the library.</span>}
         <span className="spacer" />
+        {interrupted && <span className="chip" role="status" data-testid="transport-locked">🔒 {LOCK_HINT}</span>}
         {unaligned && <span className="chip warn" role="status" data-testid="unaligned">Alignment unavailable here{gapNow ? " (narration not in text)" : ""} — audio continues{last?.page_label ? `, last known p. ${last.page_label}` : ""}</span>}
         {activeCue && activeCue.status !== "matched" && <span className="chip warn" role="status">≈ {activeCue.status} highlight</span>}
         <button data-testid="ask" onClick={() => void ask()} disabled={state.mode.startsWith("note")}>◇ Ask</button>

@@ -15,6 +15,8 @@ test("T08 ask -> discuss -> browse elsewhere -> resume at the exact frozen posit
   console.log(`pause after Ask observed within ${(performance.now() - t0).toFixed(0)} ms (includes test overhead)`);
   const frozen = await audioMs(page);
   await expect(page.getByTestId("frozen-anchor")).toBeVisible();
+  await expect(page.getByLabel("Chapter / track")).toBeDisabled();        // the place is held: no track change or seek
+  await expect(page.getByTestId("transport-locked")).toContainText("locked while the sandbox");
   expect(await mode(page)).toMatch(/^sandbox/);
   await page.getByTestId("question").fill("What does returning to the page mean?");
   await page.getByTestId("send").click();
