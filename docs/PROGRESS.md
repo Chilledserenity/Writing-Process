@@ -158,6 +158,18 @@ fixtures in the Linux container** unless stated; parts not covered are listed, n
   without a rotation flag, library watermarks, languages other than English, correcting misread words.
   Small page numbers at the foot of a scanned page may be missed, so printed page labels can be absent.
 
+## Books of several PDFs (decision 0008) — 2026-12-31
+
+Entries can be grouped into one ordered book ("Add another PDF to this book"); parts keep their own pages,
+narration and notes. Run in the Linux container on synthetic fixtures: `pytest -q` 74 passed (one new test,
+`test_book_groups_separate_chapter_pdfs_in_order`); Vitest 13 passed; type check clean; `npm run e2e`
+15 passed (one new browser test: add a second PDF to a book, step between parts). Not yet run on Windows.
+
+Also from the user's Windows desktop (real voice, real scan, reported by screenshot, not reproducible from
+fixtures): narration generated in the user's cloned voice for a 7-image open-book scan played with the
+highlight following across the page fold; chapter 1 aligned 88 % with 9 gaps. Chapter 2 of the same scan
+showed 9 % and is unexplained (the same chapter matched 349 of 367 words in the container in tone-only mode).
+
 ## Blockers and what would clear them
 
 1. **T04** — one representative PDF chapter and its matching narration (5–10 minutes is enough;

@@ -10,7 +10,7 @@ export function Library({ session, onOpen }: { session: any; onOpen(docId: strin
   const [busy, setBusy] = useState<string | null>(null);
   const [rootPath, setRootPath] = useState("");
   const [browse, setBrowse] = useState<any | null>(null);
-  const [pick, setPick] = useState<{ purpose: "pdf" | "audio" | "transcript" | "relink"; docId?: string } | null>(null);
+  const [pick, setPick] = useState<{ purpose: "pdf" | "audio" | "transcript" | "relink"; docId?: string; bookOf?: string } | null>(null);
   const [edit, setEdit] = useState<any | null>(null);
   const [trackForm, setTrackForm] = useState<any | null>(null);
   const [job, setJob] = useState<any | null>(null);
@@ -26,9 +26,9 @@ export function Library({ session, onOpen }: { session: any; onOpen(docId: strin
     setBusy(label); setMsg(null);
     try { await fn(); } catch (e) { setMsg((e as Error).message); } finally { setBusy(null); setJob(null); void refresh().catch(() => {}); }
   };
-  const openBrowser = async (purpose: "pdf" | "audio" | "transcript" | "relink", docId?: string) => {
+  const openBrowser = async (purpose: "pdf" | "audio" | "transcript" | "relink", docId?: string, bookOf?: string) => {
     if (!roots.length) { setMsg("Add an approved library folder first."); return; }
-    setPick({ purpose, docId });
+    setPick({ purpose, docId, bookOf });
     setBrowse({ ...(await api.get(`/api/browse?root_id=${roots[0].id}`)), root: roots[0] });
   };
   const go = async (root: any, rel: string) => setBrowse({ ...(await api.get(`/api/browse?root_id=${root.id}&rel=${encodeURIComponent(rel)}`)), root });
@@ -41,7 +41,10 @@ export function Library({ session, onOpen }: { session: any; onOpen(docId: strin
       if (r.duplicate) setMsg("This exact file is already in the library; the new location was added as an alias.");
       if (r.encrypted) setMsg("This PDF is encrypted. Open its card and enter the password to extract text.");
       if (r.job_id) await waitJob(r.job_id, setJob);
-      setEdit(await api.get(`/api/documents/${r.document_id}`));
+      if (p.bookOf) {                                   // the next chapter of a book that comes as several PDFs
+        const b = await api.post(`/api/documents/${p.bookOf}/book`, { document_id: r.document_id });
+        setMsg(`Added as part ${b.parts.length} of “${b.book_title}”. Now add its narration with “Add narration” on the new part.`);
+      } else setEdit(await api.get(`/api/documents/${r.document_id}`));
     });
     else if (p.purpose === "relink") void run("Checking file…", async () => { await api.post(`/api/documents/${p.docId}/relink`, { path: f.path }); setMsg("Relinked."); });
     else if (p.purpose === "audio") setTrackForm((t: any) => ({ ...t, path: f.path, name: f.name }));
@@ -50,30 +53,26 @@ export function Library({ session, onOpen }: { session: any; onOpen(docId: strin
 
   const kindWanted = pick?.purpose === "relink" ? "pdf" : pick?.purpose;
 
-  return (
-    <div className="library" data-testid="library">
-      <header className="topbar"><strong>ISRE</strong><span className="muted"> · Interactive Scholarly Reading Environment</span><span className="spacer" />
-        <span className="chip">Local only · AI: {session.provider.configured ? session.provider.name : "off"}</span></header>
-      <div className="lib-body">
-        {msg && <div className="banner" role="status">{msg} <button className="link" onClick={() => setMsg(null)}>Dismiss</button></div>}
-        {busy && <div className="banner" role="status" data-testid="busy">{busy} {job && job.total ? `${job.progress}/${job.total} ${job.message ?? ""}` : ""}
-          {job && <button onClick={() => api.post(`/api/jobs/${job.id}/cancel`)}>Cancel</button>}</div>}
+  // entries that share a book title are shown together, in book order, where the first of them stands in the list
+  const groups: { book: string | null; docs: any[] }[] = [];
+  for (const d of docs) {
+    const g = d.book_title ? groups.find((x) => x.book === d.book_title) : undefined;
+    if (g) g.docs.push(d); else groups.push({ book: d.book_title ?? null, docs: [d] });
+  }
+  for (const g of groups) g.docs.sort((x, y) => (x.book_seq ?? 0) - (y.book_seq ?? 0));
 
-        <h1>Library</h1>
-        {!docs.length && <p>No documents yet. Add a PDF below{session.demo_available ? ", or try the synthetic sample." : "."}</p>}
-        <ul className="doc-list">
-          {docs.map((d) => {
+  const card = (d: any, part?: { n: number; of: number }) => {
             const recent = d.tracks.filter((t: any) => t.progress).sort((a: any, b: any) => (b.progress.updated_at > a.progress.updated_at ? 1 : -1))[0];
             const ex = d.extraction;
             return (
               <li key={d.id} className="doc" data-testid="doc-card">
                 <div className="doc-head">
-                  <div><strong>{d.title}</strong>{d.authors ? ` — ${d.authors}` : ""}{d.year ? ` (${d.year})` : ""}
+                  <div>{part && <span className="tag">Part {part.n} of {part.of}</span>} <strong>{d.title}</strong>{d.authors ? ` — ${d.authors}` : ""}{d.year ? ` (${d.year})` : ""}
                     {d.metadata_status !== "confirmed" && <span className="tag warn"> metadata unconfirmed</span>}
                     {d.version.file_status !== "ok" && <span className="tag warn"> source {d.version.file_status}</span>}</div>
                   <button className="primary" data-testid="open-doc" onClick={() => onOpen(d.id)}>{recent ? `Continue reading · ${fmtTime(recent.progress.time_ms)}` : "Open"}</button>
                 </div>
-                <p className="muted small">{d.version.page_count ?? "?"} pages · {ex ? `text ${ex.status} (${Object.entries(ex.page_status_counts).map(([k, v]) => `${v} ${k.replace(/_/g, " ")}`).join(", ")})` : d.version.encrypted ? "encrypted — password needed" : "text not extracted"}
+                <p className="muted small">{d.version.page_count ?? "?"} pages · {ex ? `text ${ex.status}` + (Object.keys(ex.page_status_counts).length ? ` (${Object.entries(ex.page_status_counts).map(([k, v]) => `${v} ${k.replace(/_/g, " ")}`).join(", ")})` : "") : d.version.encrypted ? "encrypted — password needed" : "text not extracted"}
                   {" · "}{d.version.paths[0]}</p>
                 <ul className="tracks">{d.tracks.map((t: any) => (
                   <li key={t.id}>♪ {t.chapter_label} <span className="muted small">({t.filename}, {t.duration_ms ? fmtTime(t.duration_ms) : "?"}{t.page_start != null ? `, PDF pages ${t.page_start + 1}–${t.page_end + 1}` : ""})</span>{" "}
@@ -85,6 +84,10 @@ export function Library({ session, onOpen }: { session: any; onOpen(docId: strin
                     })}>{t.alignment ? "Re-align" : "Align"}</button></li>))}</ul>
                 <div className="row small">
                   <button className="link" onClick={() => setEdit(d)}>Edit details</button>
+                  <button className="link" data-testid="add-part" title="For a book that comes as one PDF per chapter. The new PDF keeps its own pages and narration and is listed under the same book."
+                    onClick={() => openBrowser("pdf", undefined, d.id)}>Add another PDF to this book</button>
+                  {part && part.n > 1 && <button className="link" onClick={() => run("Reordering…", async () => { await api.post(`/api/documents/${d.id}/book/move`, { earlier: true }); })}>Move earlier</button>}
+                  {part && <button className="link" onClick={() => run("Updating…", async () => { await api.del(`/api/documents/${d.id}/book`); })}>Remove from book</button>}
                   <button className="link" onClick={() => setTrackForm({ docId: d.id, pages: d.version.page_count, chapter_label: "", page_from: "", page_to: "" })}>Add narration</button>
                   {d.version.file_status !== "ok" && <button className="link" onClick={() => openBrowser("relink", d.id)}>Relink file…</button>}
                   {(!ex || ex.status !== "done") && <button className="link" onClick={() => run("Extracting text…", async () => {
@@ -100,7 +103,27 @@ export function Library({ session, onOpen }: { session: any; onOpen(docId: strin
                     })}>Read scanned pages</button>}
                 </div>
               </li>);
-          })}
+          };
+
+
+  return (
+    <div className="library" data-testid="library">
+      <header className="topbar"><strong>ISRE</strong><span className="muted"> · Interactive Scholarly Reading Environment</span><span className="spacer" />
+        <span className="chip">Local only · AI: {session.provider.configured ? session.provider.name : "off"}</span></header>
+      <div className="lib-body">
+        {msg && <div className="banner" role="status">{msg} <button className="link" onClick={() => setMsg(null)}>Dismiss</button></div>}
+        {busy && <div className="banner" role="status" data-testid="busy">{busy} {job && job.total ? `${job.progress}/${job.total} ${job.message ?? ""}` : ""}
+          {job && <button onClick={() => api.post(`/api/jobs/${job.id}/cancel`)}>Cancel</button>}</div>}
+
+        <h1>Library</h1>
+        {!docs.length && <p>No documents yet. Add a PDF below{session.demo_available ? ", or try the synthetic sample." : "."}</p>}
+        <ul className="doc-list">
+          {groups.map((g) => g.book
+            ? <li key={"book:" + g.book} className="book" data-testid="book-card">
+                <div className="doc-head"><div><strong>{g.book}</strong> <span className="muted small">· {g.docs.length} PDFs, read in this order</span></div></div>
+                <ul className="doc-list">{g.docs.map((d: any, i: number) => card(d, { n: i + 1, of: g.docs.length }))}</ul>
+              </li>
+            : card(g.docs[0]))}
         </ul>
 
         <h2>Add a document</h2>
@@ -156,6 +179,7 @@ export function Library({ session, onOpen }: { session: any; onOpen(docId: strin
             void run("Saving…", async () => { await api.put(`/api/documents/${edit.id}/metadata`, body); setEdit(null); }); }}>
             {["title", "authors", "year", "edition", "publisher", "doi", "isbn"].map((k) => (
               <label key={k}>{k === "doi" || k === "isbn" ? k.toUpperCase() : k[0].toUpperCase() + k.slice(1)} <input name={k} defaultValue={edit[k] ?? ""} /></label>))}
+            <label>Part of book <input name="book_title" defaultValue={edit.book_title ?? ""} placeholder="Leave empty if this PDF is the whole work" /></label>
             {edit.pages && <details><summary>Page labels ({edit.pages.length} pages)</summary>
               <p className="small">{edit.pages.map((p: any) => `PDF ${p.page_index + 1} → ${p.printed_label ? "“" + p.printed_label + "” (detected, unconfirmed)" : "no label"} [${p.status.replace(/_/g, " ")}]`).join(" · ")}</p></details>}
             <div className="row"><button className="primary" type="submit">Confirm and save</button><button type="button" onClick={() => setEdit(null)}>Later</button></div>

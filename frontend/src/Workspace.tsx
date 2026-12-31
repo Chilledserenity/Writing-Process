@@ -17,7 +17,7 @@ export interface Ctx {
 const RATES = [0.75, 1, 1.25, 1.5, 1.75, 2];
 const LOCK_HINT = "Track and position are locked while the sandbox or a note holds your place. Resume reading, or end the session, to change them.";
 
-export function Workspace({ docId, session, onHome }: { docId: string; session: any; onHome(): void }) {
+export function Workspace({ docId, session, onHome, onOpen }: { docId: string; session: any; onHome(): void; onOpen?(docId: string): void }) {
   const [doc, setDoc] = useState<any>(null);
   const [trackId, setTrackId] = useState<string | null>(null);
   const [align, setAlign] = useState<{ alignment: any; cues: Cue[]; gaps: Gap[]; message?: string } | null>(null);
@@ -312,6 +312,11 @@ export function Workspace({ docId, session, onHome }: { docId: string; session: 
           <strong>{doc.title}</strong>
           <span className="muted"> {doc.authors ? "· " + doc.authors : ""}{doc.metadata_status !== "confirmed" ? " · metadata unconfirmed" : ""}</span>
         </div>
+        {doc.book && <span className="chip" data-testid="book-nav" title={doc.book.title}>
+          {doc.book.previous && <button className="link" aria-label={"Previous part: " + doc.book.previous.title} onClick={() => { checkpoint(); onOpen?.(doc.book.previous.id); }}>◂</button>}
+          {" "}Part {doc.book.position}/{doc.book.parts.length}{" "}
+          {doc.book.next && <button className="link" data-testid="next-part" aria-label={"Next part: " + doc.book.next.title} onClick={() => { checkpoint(); onOpen?.(doc.book.next.id); }}>▸</button>}
+        </span>}
         <span className="chip" data-testid="page-label" title="Printed page label and physical PDF page">
           {label ? `p. ${label}` : "p. —"} <span className="muted">(PDF {page + 1}/{numPages || doc.version.page_count})</span>
         </span>
@@ -426,7 +431,11 @@ export function Workspace({ docId, session, onHome }: { docId: string; session: 
         <audio ref={audio} preload="metadata" src={trackId ? `/api/tracks/${trackId}/audio` : undefined} data-testid="audio"
           onLoadedMetadata={(e) => { setDurationMs(Math.round(e.currentTarget.duration * 1000)); e.currentTarget.playbackRate = rate; applyRestore(); }}
           onSeeked={syncClock} onRateChange={syncClock} onPause={syncClock} onTimeUpdate={syncClock}
-          onEnded={() => dispatch({ type: "ENDED" })}
+          onEnded={() => {
+            dispatch({ type: "ENDED" });
+            const i = doc.tracks.findIndex((t: any) => t.id === trackId);
+            if (i === doc.tracks.length - 1 && doc.book?.next) say(`End of this part. Next: “${doc.book.next.title}” — use ▸ beside the title.`);
+          }}
           onError={() => { if (trackId) api.get(`/api/tracks/${trackId}/audio`).catch((e: ApiError) => say(e.message)); }} />
       </footer>
 

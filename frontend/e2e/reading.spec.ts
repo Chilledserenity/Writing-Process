@@ -128,3 +128,28 @@ test("whole-folder narration import: one button, files already attached are not 
   const after = await (await request.get(`/api/documents/${docId}`)).json();
   expect(after.tracks.length).toBe(doc.tracks.length);
 });
+
+test("a book made of separate PDFs: add a second PDF to the same book and step between the parts", async ({ page }) => {
+  await page.goto("/");
+  // approve the folder that holds the second PDF, through the same form a user would use
+  const sample: string = await page.locator(".lib-body code").first().innerText();
+  await page.getByLabel("Folder path").fill(sample.replace(/sample$/, "layout"));
+  await page.getByRole("button", { name: "Approve folder" }).click();
+  await expect(page.locator(".lib-body code")).toHaveCount(2);
+  await page.getByTestId("add-part").first().click();
+  const dlg = page.getByRole("dialog", { name: "Choose a file" });
+  await dlg.getByRole("button", { name: /fixtures.layout$/ }).click();
+  await dlg.getByRole("button", { name: "layout-cases.pdf" }).click();
+  await expect(page.getByText(/Added as part 2 of/)).toBeVisible({ timeout: 30000 });
+  const book = page.getByTestId("book-card");
+  await expect(book.getByTestId("doc-card")).toHaveCount(2);
+  await expect(book.getByTestId("doc-card").first()).toContainText("Part 1 of 2");
+  await expect(book.getByTestId("doc-card").nth(1)).toContainText("Part 2 of 2");
+  // open part 1, step to part 2 and back; each part shows its own PDF
+  await book.getByTestId("open-doc").first().click();
+  await expect(page.getByTestId("book-nav")).toContainText("Part 1/2");
+  await page.getByTestId("next-part").click();
+  await expect(page.getByTestId("book-nav")).toContainText("Part 2/2");
+  await page.getByRole("button", { name: /Previous part/ }).click();
+  await expect(page.getByTestId("book-nav")).toContainText("Part 1/2");
+});

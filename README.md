@@ -85,7 +85,15 @@ name order; files already attached are skipped, and files without timing play wi
 Timed transcript format (`.json`): `{"format": "isre-timed-transcript/1", "segments": [{"text": "…",
 "start_ms": 0, "end_ms": 4200}, …]}` — segments may be sentences or single words.
 
-### Scanned PDFs
+### Books that come as several PDFs
+
+If a book is supplied as one PDF per chapter, keep the chapters together: on the first chapter's card in the
+Library, choose **Add another PDF to this book** and pick the next PDF. It is listed as "Part 2 of 2" under the
+same heading, with its own pages and its own **Add narration**. Parts can be reordered ("Move earlier") or
+taken out ("Remove from book"). While reading, the "Part n/N" control beside the title steps to the previous
+or next part. The PDFs themselves are never joined or changed (decision 0008).
+
+## Scanned PDFs
 
 Install Tesseract once (Windows: `winget install UB-Mannheim.TesseractOCR`; it is found automatically in
 `C:\Program Files\Tesseract-OCR`). Pages that already carry a text layer are not re-read. A document added
@@ -120,7 +128,7 @@ All tests use the synthetic fixtures, the mock provider and no network (a socket
 
 | Command | What it covers |
 |---|---|
-| `python -m pytest -q` | backend unit + integration: extraction, alignment, library, sandbox, notes, security, backup (66 tests) |
+| `python -m pytest -q` | backend unit + integration: extraction, alignment, library, sandbox, notes, security, backup (74 tests) |
 | `npm test` (in `frontend/`) | playback/mode state machine (13 tests) |
 | `npm run typecheck` (in `frontend/`) | TypeScript |
 | `npm run e2e` (in `frontend/`) | builds the UI, starts a throw-away backend on port 8799, runs 13 browser tests in Chromium |

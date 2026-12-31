@@ -76,7 +76,17 @@ class MetaIn(BaseModel):
     doi: str | None = None
     isbn: str | None = None
     language: str | None = None
+    book_title: str | None = None
     confirmed: bool = False
+
+
+class BookJoinIn(BaseModel):
+    document_id: str
+    book_title: str | None = None
+
+
+class BookMoveIn(BaseModel):
+    earlier: bool = True
 
 
 class RegisterIn(BaseModel):
@@ -302,6 +312,18 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @app.put("/api/documents/{doc_id}/metadata")
     def metadata(doc_id: str, body: MetaIn):
         return lib.update_metadata(doc_id, body.model_dump(exclude_unset=True))
+
+    @app.post("/api/documents/{doc_id}/book")
+    def book_join(doc_id: str, body: BookJoinIn):
+        return lib.join_book(doc_id, body.document_id, body.book_title)
+
+    @app.delete("/api/documents/{doc_id}/book")
+    def book_leave(doc_id: str):
+        return lib.leave_book(doc_id)
+
+    @app.post("/api/documents/{doc_id}/book/move")
+    def book_move(doc_id: str, body: BookMoveIn):
+        return lib.move_in_book(doc_id, body.earlier)
 
     @app.post("/api/documents/{doc_id}/extract")
     def extract(doc_id: str, body: ExtractIn):

@@ -26,7 +26,7 @@ export function App() {
   if (!session) return <div className="center" role="status">Starting…</div>;
   return (
     <>
-      {docId ? <Workspace key={docId} docId={docId} session={session} onHome={() => open(null)} /> : <Library session={session} onOpen={open} />}
+      {docId ? <Workspace key={docId} docId={docId} session={session} onHome={() => open(null)} onOpen={open} /> : <Library session={session} onOpen={open} />}
       <div className="prefs" aria-label="Display settings">
         <button onClick={() => setTheme(theme === "light" ? "dark" : "light")} aria-label="Toggle light or dark theme">{theme === "light" ? "☾ Dark" : "☀ Light"}</button>
         <button onClick={() => setSize(Math.max(80, size - 10))} aria-label="Smaller text">A−</button>

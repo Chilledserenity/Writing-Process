@@ -271,3 +271,29 @@ def test_audiobook_folder_import_uses_timing_files_and_skips_duplicates(env):
     assert bad.status_code == 403
     empty = env.post(f"/api/documents/{reg['document_id']}/tracks/folder", {"root_id": root["id"], "rel": "layout"})
     assert empty.status_code == 400 and empty.json()["error"]["code"] == "no_audio"
+
+
+def test_book_groups_separate_chapter_pdfs_in_order(env):
+    """A book supplied as one PDF per chapter: the entries stay separate documents but form one ordered book."""
+    a = env.register()["document_id"]
+    b = env.register(env.lib / "layout" / "layout-cases.pdf")["document_id"]
+    c = env.register(env.lib / "layout" / "encrypted.pdf")["document_id"]
+    assert env.c.get(f"/api/documents/{a}").json()["book"] is None
+    r = env.post(f"/api/documents/{a}/book", {"document_id": b, "book_title": "Collected Essays"}).json()
+    assert r["book_title"] == "Collected Essays" and [p["id"] for p in r["parts"]] == [a, b]
+    r = env.post(f"/api/documents/{b}/book", {"document_id": c}).json()          # joined from any part; placed last
+    assert [p["id"] for p in r["parts"]] == [a, b, c]
+    mid = env.c.get(f"/api/documents/{b}").json()["book"]
+    assert (mid["position"], mid["previous"]["id"], mid["next"]["id"]) == (2, a, c)
+    assert env.c.get(f"/api/documents/{c}").json()["book"]["next"] is None
+    r = env.post(f"/api/documents/{c}/book/move", {"earlier": True}).json()
+    assert [p["id"] for p in r["parts"]] == [a, c, b] and [p["book_seq"] for p in r["parts"]] == [1, 2, 3]
+    env.delete(f"/api/documents/{c}/book")
+    assert env.c.get(f"/api/documents/{c}").json()["book"] is None
+    assert [p["id"] for p in env.c.get(f"/api/documents/{a}").json()["book"]["parts"]] == [a, b]
+    assert env.post(f"/api/documents/{a}/book", {"document_id": a}).status_code == 409
+    # renaming the book through one part's details would split it, so the title is changed for the whole book
+    env.put(f"/api/documents/{c}/metadata", {"book_title": "Collected Essays"})
+    assert [p["id"] for p in env.c.get(f"/api/documents/{a}").json()["book"]["parts"]] == [a, b, c]
+    # each PDF keeps its own pages: nothing is merged
+    assert env.c.get(f"/api/documents/{b}").json()["version"]["sha256"] != env.c.get(f"/api/documents/{a}").json()["version"]["sha256"]

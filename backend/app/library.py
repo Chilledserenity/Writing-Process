@@ -172,14 +172,65 @@ class Library:
                 "sha256": digest, "encrypted": bool(encrypted)}
 
     def update_metadata(self, doc_id: str, meta: dict) -> dict:
-        fields = ("title", "authors", "year", "edition", "publisher", "doi", "isbn", "language")
+        fields = ("title", "authors", "year", "edition", "publisher", "doi", "isbn", "language", "book_title")
         sets = {k: meta[k] for k in fields if k in meta}
+        if sets.get("book_title") is not None:
+            sets["book_title"] = sets["book_title"].strip() or None
+        if "book_title" in sets:
+            old = self.db.one("SELECT book_title FROM document WHERE id=?", (doc_id,))
+            if old and old["book_title"] != sets["book_title"]:        # joining another book: placed last
+                sets["book_seq"] = self._next_book_seq(sets["book_title"]) if sets["book_title"] else None
         if meta.get("confirmed"):
             sets["metadata_status"] = "confirmed"
         if sets:
             with self.db.tx() as c:
                 c.execute(f"UPDATE document SET {', '.join(k + '=?' for k in sets)} WHERE id=?", (*sets.values(), doc_id))
         return self.document(doc_id)
+
+    # ------------------------------------------------------------ books made of several PDFs
+    def _next_book_seq(self, book_title: str) -> int:
+        r = self.db.one("SELECT MAX(book_seq) m FROM document WHERE book_title=?", (book_title,))
+        return (r["m"] or 0) + 1
+
+    def book_parts(self, book_title: str) -> list[dict]:
+        return [dict(r) for r in self.db.q(
+            "SELECT id, title, book_seq FROM document WHERE book_title=? ORDER BY book_seq, created_at", (book_title,))]
+
+    def join_book(self, doc_id: str, other_id: str, book_title: str | None = None) -> dict:
+        """Put `other_id` into the same book as `doc_id`, after its existing parts. Each PDF keeps its own
+        pages, narration and notes; the book only records that they belong together and in what order."""
+        base, other = self.document(doc_id, brief=True), self.document(other_id, brief=True)
+        if doc_id == other_id:
+            raise LibraryError("same_document", "That PDF is already this entry.", 409)
+        title = (book_title or base.get("book_title") or base["title"] or "Untitled book").strip()
+        with self.db.tx() as c:
+            if base.get("book_title") != title:
+                c.execute("UPDATE document SET book_title=? WHERE book_title=?", (title, base.get("book_title") or "\0"))
+                c.execute("UPDATE document SET book_title=?, book_seq=COALESCE(book_seq, 1) WHERE id=?", (title, doc_id))
+        if other.get("book_title") != title:
+            with self.db.tx() as c:
+                c.execute("UPDATE document SET book_title=?, book_seq=? WHERE id=?", (title, self._next_book_seq(title), other_id))
+        return {"book_title": title, "parts": self.book_parts(title)}
+
+    def leave_book(self, doc_id: str) -> dict:
+        self.document(doc_id, brief=True)
+        with self.db.tx() as c:
+            c.execute("UPDATE document SET book_title=NULL, book_seq=NULL WHERE id=?", (doc_id,))
+        return self.document(doc_id, brief=True)
+
+    def move_in_book(self, doc_id: str, earlier: bool) -> dict:
+        d = self.document(doc_id, brief=True)
+        if not d.get("book_title"):
+            raise LibraryError("not_in_book", "This entry is not part of a book.", 409)
+        ids = [p["id"] for p in self.book_parts(d["book_title"])]
+        i = ids.index(doc_id)
+        j = i - 1 if earlier else i + 1
+        if 0 <= j < len(ids):
+            ids[i], ids[j] = ids[j], ids[i]
+        with self.db.tx() as c:
+            for n, pid in enumerate(ids, 1):
+                c.execute("UPDATE document SET book_seq=? WHERE id=?", (n, pid))
+        return {"book_title": d["book_title"], "parts": self.book_parts(d["book_title"])}
 
     def version(self, version_id: str):
         r = self.db.one("SELECT * FROM document_version WHERE id=?", (version_id,))
@@ -244,6 +295,12 @@ class Library:
             raise LibraryError("not_found", "Unknown document.", 404)
         out = dict(d)
         out["extracted_metadata"] = json.loads(out["extracted_metadata"] or "{}")
+        out["book"] = None
+        if out.get("book_title"):
+            parts = self.book_parts(out["book_title"])
+            i = [p["id"] for p in parts].index(doc_id)
+            out["book"] = {"title": out["book_title"], "parts": parts, "position": i + 1,
+                           "previous": parts[i - 1] if i else None, "next": parts[i + 1] if i + 1 < len(parts) else None}
         v = self.current_version(doc_id)
         out["version"] = {k: v[k] for k in ("id", "sha256", "size", "page_count", "file_status", "encrypted")}
         out["version"]["paths"] = [a["path"] for a in self.db.q("SELECT path FROM path_alias WHERE version_id=? ORDER BY is_primary DESC", (v["id"],))]

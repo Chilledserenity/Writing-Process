@@ -88,6 +88,8 @@ label.check { display:inline-flex; gap:.3rem; align-items:center; margin:0; }
 .library { height:100%; display:flex; flex-direction:column; } .lib-body { overflow:auto; padding:0 1.2rem 4rem; max-width:980px; width:100%; margin:0 auto; }
 .doc-list { list-style:none; padding:0; display:flex; flex-direction:column; gap:.7rem; }
 .doc { border:1px solid var(--line); border-radius:8px; padding:.7rem .9rem; background:var(--panel); }
+.book { border:1px solid var(--line); border-radius:8px; padding:.7rem .9rem; }
+.book > .doc-list { margin-top:.6rem; }
 .doc-head { display:flex; justify-content:space-between; gap:1rem; align-items:center; }
 .tracks, .files { list-style:none; padding-left:.2rem; }
 .prefs { position:fixed; right:.6rem; top:.5rem; display:flex; gap:.25rem; z-index:10; }
