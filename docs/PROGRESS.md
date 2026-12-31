@@ -170,6 +170,13 @@ fixtures): narration generated in the user's cloned voice for a 7-image open-boo
 highlight following across the page fold; chapter 1 aligned 88 % with 9 gaps. Chapter 2 of the same scan
 showed 9 % and is unexplained (the same chapter matched 349 of 367 words in the container in tone-only mode).
 
+## Removing entries (decision 0009) — 2026-12-31
+
+"Remove" on a narration track and "Remove from library" on a card delete library records only; files and
+notes are kept. Linux container, synthetic fixtures: `pytest -q` 75 passed (new:
+`test_removing_a_library_entry_keeps_files_and_notes`); Vitest 13 passed; type check clean; `npm run e2e`
+16 passed (new browser test covering the confirmation, decline and accept paths). Not yet run on Windows.
+
 ## Blockers and what would clear them
 
 1. **T04** — one representative PDF chapter and its matching narration (5–10 minutes is enough;

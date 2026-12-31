@@ -93,6 +93,14 @@ same heading, with its own pages and its own **Add narration**. Parts can be reo
 taken out ("Remove from book"). While reading, the "Part n/N" control beside the title steps to the previous
 or next part. The PDFs themselves are never joined or changed (decision 0008).
 
+## Removing things from the library
+
+- **Remove** beside a narration track forgets that track: its matching to the pages and your place in it.
+- **Remove from library** on a card forgets the entry: page text, narration matching and reading positions.
+
+Both ask first. Neither deletes or changes any file: the PDF and the audio stay where they are and can be added
+again. Notes are kept, with the citation details saved when they were made (decision 0009).
+
 ## Scanned PDFs
 
 Install Tesseract once (Windows: `winget install UB-Mannheim.TesseractOCR`; it is found automatically in
@@ -128,7 +136,7 @@ All tests use the synthetic fixtures, the mock provider and no network (a socket
 
 | Command | What it covers |
 |---|---|
-| `python -m pytest -q` | backend unit + integration: extraction, alignment, library, sandbox, notes, security, backup (74 tests) |
+| `python -m pytest -q` | backend unit + integration: extraction, alignment, library, sandbox, notes, security, backup (75 tests) |
 | `npm test` (in `frontend/`) | playback/mode state machine (13 tests) |
 | `npm run typecheck` (in `frontend/`) | TypeScript |
 | `npm run e2e` (in `frontend/`) | builds the UI, starts a throw-away backend on port 8799, runs 13 browser tests in Chromium |

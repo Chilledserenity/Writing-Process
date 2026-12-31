@@ -81,7 +81,11 @@ export function Library({ session, onOpen }: { session: any; onOpen(docId: strin
                     <button className="link" onClick={() => run("Aligning narration…", async () => {
                       const r = await api.post(`/api/tracks/${t.id}/align`, {});
                       if (r.job_id) await waitJob(r.job_id, setJob);
-                    })}>{t.alignment ? "Re-align" : "Align"}</button></li>))}</ul>
+                    })}>{t.alignment ? "Re-align" : "Align"}</button>{" "}
+                    <button className="link danger" data-testid="remove-track" onClick={() => {
+                      if (window.confirm(`Remove the narration “${t.chapter_label}” from this entry?\n\nThe audio file stays on your disk. Only its link to this PDF and your place in it are forgotten.`))
+                        void run("Removing narration…", async () => { await api.del(`/api/tracks/${t.id}`); setMsg("Narration removed. The audio file was not touched."); });
+                    }}>Remove</button></li>))}</ul>
                 <div className="row small">
                   <button className="link" onClick={() => setEdit(d)}>Edit details</button>
                   <button className="link" data-testid="add-part" title="For a book that comes as one PDF per chapter. The new PDF keeps its own pages and narration and is listed under the same book."
@@ -95,6 +99,13 @@ export function Library({ session, onOpen }: { session: any; onOpen(docId: strin
                     const r = await api.post(`/api/documents/${d.id}/extract`, { password });
                     await waitJob(r.job_id, setJob);
                   })}>Extract text</button>}
+                  <button className="link danger" data-testid="remove-doc" onClick={() => {
+                    if (window.confirm(`Remove “${d.title}” from the library?\n\nThe PDF and audio files stay on your disk, and your notes are kept. The page text, narration matching and reading position are forgotten; you can add the PDF again later.`))
+                      void run("Removing…", async () => {
+                        const r = await api.del(`/api/documents/${d.id}`);
+                        setMsg(`Removed from the library. No file was deleted.${r.notes_kept ? ` ${r.notes_kept} note(s) made on it are kept.` : ""}`);
+                      });
+                  }}>Remove from library</button>
                   {ex?.status === "done" && ex.page_status_counts.needs_review > 0 && session?.ocr?.available && <button className="link" data-testid="read-scans" title="Reads pages that are pictures of text, using the Tesseract program on this computer. Narration is matched again afterwards."
                     onClick={() => run("Reading scanned pages…", async () => {
                       const r = await api.post(`/api/documents/${d.id}/extract`, {});

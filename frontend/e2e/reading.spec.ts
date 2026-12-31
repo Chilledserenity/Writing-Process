@@ -153,3 +153,22 @@ test("a book made of separate PDFs: add a second PDF to the same book and step b
   await page.getByRole("button", { name: /Previous part/ }).click();
   await expect(page.getByTestId("book-nav")).toContainText("Part 1/2");
 });
+
+test("removing a narration track and a library entry asks first and deletes no file", async ({ page, request }) => {
+  const { docId, doc } = await trackIds(page, request);
+  await page.goto("/");
+  page.once("dialog", (d) => { expect(d.message()).toContain("audio file stays on your disk"); void d.dismiss(); });
+  await page.getByTestId("remove-track").first().click();                       // declined: nothing changes
+  expect((await (await request.get(`/api/documents/${docId}`)).json()).tracks.length).toBe(doc.tracks.length);
+  page.once("dialog", (d) => void d.accept());
+  await page.getByTestId("remove-track").first().click();
+  await expect(page.getByText("Narration removed. The audio file was not touched.")).toBeVisible();
+  expect((await (await request.get(`/api/documents/${docId}`)).json()).tracks.length).toBe(doc.tracks.length - 1);
+  page.once("dialog", (d) => { expect(d.message()).toContain("your notes are kept"); void d.accept(); });
+  const cards = await page.getByTestId("doc-card").count();                     // other tests may have left entries behind
+  await page.getByTestId("doc-card").filter({ hasText: "narration-matched.wav" }).or(page.getByTestId("doc-card").filter({ hasText: "mismatched.mp3" })).first().getByTestId("remove-doc").click();
+  await expect(page.getByText(/Removed from the library. No file was deleted./)).toBeVisible();
+  await expect(page.getByTestId("doc-card")).toHaveCount(cards - 1);
+  await page.getByTestId("load-demo").click();                                  // the files are still there to add again
+  await expect(page.getByTestId("workspace")).toBeVisible();
+});

@@ -356,6 +356,18 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return FileResponse(path, media_type=MEDIA_TYPES.get(path.suffix.lower(), "application/octet-stream"),
                             headers={"Accept-Ranges": "bytes"})
 
+    @app.delete("/api/tracks/{track_id}")
+    def track_remove(track_id: str):
+        return lib.remove_track(track_id)
+
+    @app.delete("/api/documents/{doc_id}")
+    def document_remove(doc_id: str):
+        r = lib.remove_document(doc_id)
+        marks = ",".join("?" * len(r["version_ids"])) or "''"
+        r["notes_kept"] = core.corpus.one(
+            f"SELECT COUNT(*) FROM note WHERE anchor_id IN(SELECT id FROM note_anchor WHERE version_id IN({marks}))", r.pop("version_ids"))[0]
+        return r
+
     @app.put("/api/tracks/{track_id}/audio")
     def replace_audio(track_id: str, body: ReplaceAudioIn):
         return lib.replace_audio(track_id, body.path, body.transcript_path)

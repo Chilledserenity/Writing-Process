@@ -260,3 +260,29 @@ def test_note_anchor_snapshot_is_immutable_when_source_metadata_changes(env):
     env.put(f"/api/documents/{doc['id']}/metadata", {"title": "Renamed Later", "confirmed": True})
     a = env.c.get(f"/api/notes/{n['id']}").json()["anchor"]
     assert a["cite_title"] == "On Reading Aloud" and a["passage_text"]
+
+
+def test_removing_a_library_entry_keeps_files_and_notes(env):
+    """Removal forgets derived data only: the PDF, the audio and the user's notes all remain (spec §10.3)."""
+    doc, tid = env.sample()
+    before = {p: p.read_bytes() for p in (env.pdf, env.wav)}
+    note_mode(env)
+    n = draft(env, "A thought worth keeping.", doc, tid)
+    env.post(f"/api/notes/{n['id']}/confirm", {"text": "A thought worth keeping."})
+    # a second track can be removed on its own
+    t2 = env.post(f"/api/documents/{doc['id']}/tracks", {"path": str(env.mp3)}).json()["track_id"]
+    assert env.delete(f"/api/tracks/{t2}").json()["removed"] is True
+    assert [t["id"] for t in env.c.get(f"/api/documents/{doc['id']}").json()["tracks"]] == [tid]
+    r = env.delete(f"/api/documents/{doc['id']}").json()
+    assert r["removed"] and r["tracks_removed"] == 1 and r["notes_kept"] == 1 and r["files_untouched"] == [str(env.pdf)]
+    assert env.c.get("/api/documents").json()["documents"] == []
+    assert env.c.get(f"/api/documents/{doc['id']}").status_code == 404
+    for table in ("document", "document_version", "path_alias", "extraction_run", "page", "token", "sentence",
+                  "audio_track", "alignment_run", "cue", "reading_progress"):
+        assert env.core.source.one(f"SELECT COUNT(*) FROM {table}")[0] == 0, table
+    assert {p: p.read_bytes() for p in before} == before                  # originals untouched
+    kept = env.c.get(f"/api/notes/{n['id']}").json()
+    assert kept["text"] == "A thought worth keeping." and kept["anchor"]["cite_title"] == "On Reading Aloud"
+    assert [x["id"] for x in env.c.get("/api/notes").json()["notes"]] == [n["id"]]
+    # the same PDF can be added again afterwards
+    assert env.register()["document_id"] != doc["id"]

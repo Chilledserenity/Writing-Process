@@ -95,3 +95,5 @@ label.check { display:inline-flex; gap:.3rem; align-items:center; margin:0; }
 .prefs { position:fixed; right:.6rem; top:.5rem; display:flex; gap:.25rem; z-index:10; }
 .prefs button { padding:.05rem .4rem; font-size:.8rem; }
 @media (prefers-reduced-motion: reduce) { * { scroll-behavior:auto !important; } }
+
+.link.danger { color: var(--warn, #a23b2a); }

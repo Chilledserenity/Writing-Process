@@ -486,6 +486,53 @@ class Library:
             c.execute("DELETE FROM reading_progress WHERE track_id=?", (track_id,))
         return {"replaced": True}
 
+    # ------------------------------------------------------------ removal (library records only)
+    def _busy(self, *target_ids: str) -> None:
+        marks = ",".join("?" * len(target_ids))
+        if target_ids and self.db.one(f"SELECT 1 FROM job WHERE status IN('queued','running') AND target_id IN({marks})", target_ids):
+            raise LibraryError("busy", "This is still being processed. Wait for it to finish, or cancel it, then try again.", 409)
+
+    @staticmethod
+    def _drop_track(c, track_id: str) -> None:
+        c.execute("DELETE FROM cue WHERE alignment_id IN(SELECT id FROM alignment_run WHERE track_id=?)", (track_id,))
+        c.execute("DELETE FROM alignment_gap WHERE alignment_id IN(SELECT id FROM alignment_run WHERE track_id=?)", (track_id,))
+        c.execute("DELETE FROM alignment_run WHERE track_id=?", (track_id,))
+        c.execute("DELETE FROM manual_anchor WHERE track_id=?", (track_id,))
+        c.execute("DELETE FROM reading_progress WHERE track_id=?", (track_id,))
+        c.execute("DELETE FROM reading_anchor WHERE track_id=?", (track_id,))
+        c.execute("DELETE FROM audio_track WHERE id=?", (track_id,))
+
+    def remove_track(self, track_id: str) -> dict:
+        """Forget one narration track: its matching to the page and its reading position.
+        The audio file itself is not touched."""
+        t = self.track(track_id)
+        self._busy(track_id)
+        with self.db.tx() as c:
+            self._drop_track(c, track_id)
+        return {"removed": True, "audio_file_untouched": t["path"]}
+
+    def remove_document(self, doc_id: str) -> dict:
+        """Forget one library entry: everything this application derived from the PDF (page text, narration
+        tracks, matching, reading positions). The PDF, the audio files and the user's notes are not touched;
+        notes keep the citation details saved with them."""
+        self.document(doc_id, brief=True)
+        versions = [r["id"] for r in self.db.q("SELECT id FROM document_version WHERE document_id=?", (doc_id,))]
+        tracks = [r["id"] for v in versions for r in self.db.q("SELECT id FROM audio_track WHERE version_id=?", (v,))]
+        self._busy(doc_id, *versions, *tracks)
+        paths = [r["path"] for v in versions for r in self.db.q("SELECT path FROM path_alias WHERE version_id=?", (v,))]
+        with self.db.tx() as c:
+            for t in tracks:
+                self._drop_track(c, t)
+            for v in versions:
+                for table in ("token", "sentence", "block", "page"):
+                    c.execute(f"DELETE FROM {table} WHERE extraction_id IN(SELECT id FROM extraction_run WHERE version_id=?)", (v,))
+                c.execute("DELETE FROM extraction_run WHERE version_id=?", (v,))
+                c.execute("DELETE FROM reading_anchor WHERE version_id=?", (v,))
+                c.execute("DELETE FROM path_alias WHERE version_id=?", (v,))
+                c.execute("DELETE FROM document_version WHERE id=?", (v,))
+            c.execute("DELETE FROM document WHERE id=?", (doc_id,))
+        return {"removed": True, "version_ids": versions, "tracks_removed": len(tracks), "files_untouched": paths}
+
     # ------------------------------------------------------------ alignment
     def _cache_key(self, t, er, engine: str, settings: dict) -> str:
         ver = self.version(t["version_id"])
