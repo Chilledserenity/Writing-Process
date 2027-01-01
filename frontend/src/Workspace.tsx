@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { api, ApiError, fmtTime, type Cue, type Gap, type Selection } from "./api";
+import { api, ApiError, fmtTime, spokenMatch, type Cue, type Gap, type Selection } from "./api";
 import { cueAt, initialState, lastCueBefore, MODE_LABEL, reduce, type Effect, type Event, type ReturnAnchor, type State } from "./controller";
 import { mic } from "./mic";
 import { NotesPane } from "./NotesPane";
@@ -418,7 +418,7 @@ export function Workspace({ docId, session, onHome, onOpen }: { docId: string; s
             <label className="check"><input type="checkbox" checked={follow} onChange={(e) => { setFollow(e.target.checked); setSuspended(false); }} /> Follow</label>
             <label className="check" title="Replay the last sentence when resuming (default: exact position)"><input type="checkbox" checked={replayOnResume} onChange={(e) => setReplayOnResume(e.target.checked)} /> Replay sentence</label>
             <button onClick={() => setShowReport(true)} data-testid="alignment-report">
-              {align?.alignment ? `Alignment ${(align.alignment.stats.coverage * 100).toFixed(0)}%${align.gaps.length ? ` · ${align.gaps.length} gap(s)` : ""}` : "No alignment"}
+              {align?.alignment ? `Matched ${spokenMatch(align.alignment.stats)}${align.gaps.length ? ` · ${align.gaps.length} gap(s)` : ""}` : "No alignment"}
             </button>
           </>
         ) : <span className="muted">No narration attached. Add a track from the library.</span>}
@@ -467,7 +467,8 @@ function AlignmentReport({ data, onClose, onSeek }: { data: { alignment: any; cu
   return (
     <div className="dialog" role="dialog" aria-label="Alignment report" data-testid="report">
       <h2>Alignment report</h2>
-      <p><strong>{(s.coverage * 100).toFixed(1)}%</strong> of eligible words matched ({s.matched_tokens}/{s.eligible_tokens}) · {s.cues_matched} matched and {s.cues_uncertain} uncertain cue(s){s.manual_cues ? ` · ${s.manual_cues} manual` : ""} ·
+      {s.spoken_units ? <p><strong>{(100 * s.spoken_units_matched / s.spoken_units).toFixed(1)}%</strong> of the spoken words were found on the pages ({s.spoken_units_matched}/{s.spoken_units}).</p> : null}
+      <p><strong>{(s.coverage * 100).toFixed(1)}%</strong> of the text in range is covered by this narration ({s.matched_tokens}/{s.eligible_tokens}; low is normal for one chapter of a longer PDF) · {s.cues_matched} matched and {s.cues_uncertain} uncertain cue(s){s.manual_cues ? ` · ${s.manual_cues} manual` : ""} ·
         audio-only {fmtTime(s.audio_only_ms)} · engine {a.engine} ({s.timing_basis}-level timing)</p>
       <p className="muted">Coverage measures word matching, not timing accuracy. Excluded from narration (still searchable): {Object.entries(s.excluded_tokens_by_role).map(([k, v]) => `${v} ${k}`).join(", ") || "none"}.</p>
       <h3>Check these samples</h3>

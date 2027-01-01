@@ -168,7 +168,9 @@ narration and notes. Run in the Linux container on synthetic fixtures: `pytest -
 Also from the user's Windows desktop (real voice, real scan, reported by screenshot, not reproducible from
 fixtures): narration generated in the user's cloned voice for a 7-image open-book scan played with the
 highlight following across the page fold; chapter 1 aligned 88 % with 9 gaps. Chapter 2 of the same scan
-showed 9 % and is unexplained (the same chapter matched 349 of 367 words in the container in tone-only mode).
+showed 9 %. Explained 2027-01-01: that figure was the share of the whole PDF's words the track covers
+(304 of 3,316), not match quality; reproduced in the container, where 349 of 366 spoken words matched. The
+Library and reading screen now show the share of spoken words matched, with the coverage in the report.
 
 ## Removing entries (decision 0009) — 2026-12-31
 

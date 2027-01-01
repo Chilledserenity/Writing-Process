@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { api, fmtTime } from "./api";
+import { api, fmtTime, spokenMatch } from "./api";
 import { waitJob } from "./Workspace";
 
 /** Local library and import. Files are referenced where they are; nothing is copied or uploaded. */
@@ -76,7 +76,7 @@ export function Library({ session, onOpen }: { session: any; onOpen(docId: strin
                   {" · "}{d.version.paths[0]}</p>
                 <ul className="tracks">{d.tracks.map((t: any) => (
                   <li key={t.id}>♪ {t.chapter_label} <span className="muted small">({t.filename}, {t.duration_ms ? fmtTime(t.duration_ms) : "?"}{t.page_start != null ? `, PDF pages ${t.page_start + 1}–${t.page_end + 1}` : ""})</span>{" "}
-                    {t.alignment ? <span className="tag">aligned {(t.alignment.stats.coverage * 100).toFixed(0)}% · {t.alignment.stats.skipped_text_gaps + t.alignment.stats.audio_only_gaps} gap(s)</span>
+                    {t.alignment ? <span className="tag" title={`The narration's words found on the pages. This track covers ${(t.alignment.stats.coverage * 100).toFixed(0)}% of the PDF's text.`}>matched {spokenMatch(t.alignment.stats)} · {t.alignment.stats.skipped_text_gaps + t.alignment.stats.audio_only_gaps} gap(s)</span>
                       : <span className="tag warn">not aligned</span>}{" "}
                     <button className="link" onClick={() => run("Aligning narration…", async () => {
                       const r = await api.post(`/api/tracks/${t.id}/align`, {});

@@ -60,3 +60,9 @@ export function download(filename: string, content: string, type: string) {
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 5000);
 }
+
+/** How much of what is SPOKEN was found on the page. A chapter's narration covers only part of the PDF, so the
+ *  share of the PDF's words it matches ("coverage") says little about how well that chapter follows. */
+export const spokenMatch = (stats: any): string =>
+  stats?.spoken_units ? `${Math.round((100 * stats.spoken_units_matched) / stats.spoken_units)}% of spoken words`
+    : `${Math.round((stats?.coverage ?? 0) * 100)}% of the text`;
