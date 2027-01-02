@@ -17,7 +17,8 @@ export interface Ctx {
 const RATES = [0.75, 1, 1.25, 1.5, 1.75, 2];
 const LOCK_HINT = "Track and position are locked while the sandbox or a note holds your place. Resume reading, or end the session, to change them.";
 
-export function Workspace({ docId, session, onHome, onOpen }: { docId: string; session: any; onHome(): void; onOpen?(docId: string): void }) {
+export function Workspace({ docId, session, onHome, onOpen, playTrackId }: { docId: string; session: any; onHome(): void; onOpen?(docId: string): void; playTrackId?: string | null }) {
+  const autoPlay = useRef<string | null>(playTrackId ?? null);      // set by a recording's Play button in the library; used once
   const [doc, setDoc] = useState<any>(null);
   const [trackId, setTrackId] = useState<string | null>(null);
   const [align, setAlign] = useState<{ alignment: any; cues: Cue[]; gaps: Gap[]; message?: string } | null>(null);
@@ -143,7 +144,9 @@ export function Workspace({ docId, session, onHome, onOpen }: { docId: string; s
     loadDoc().then((d) => {
       if (dead) return;
       const recent = [...d.tracks].filter((t: any) => t.progress).sort((x: any, y: any) => (y.progress.updated_at > x.progress.updated_at ? 1 : -1))[0];
-      setTrackId((recent ?? d.tracks[0])?.id ?? null);
+      const asked = d.tracks.find((t: any) => t.id === autoPlay.current);
+      if (!asked) autoPlay.current = null;
+      setTrackId((asked ?? recent ?? d.tracks[0])?.id ?? null);
       dispatch({ type: "LOADED" });
     }).catch((e) => dispatch({ type: "FAIL", message: e.message }));
     return () => { dead = true; };
@@ -182,6 +185,11 @@ export function Workspace({ docId, session, onHome, onOpen }: { docId: string; s
     restoreTo.current = null;
     showRestored.current = true;
     syncClock();
+    if (autoPlay.current && autoPlay.current === R.current.trackId) {
+      if (a.duration && a.currentTime > a.duration - 2) a.currentTime = 0;      // finished last time: start again
+      dispatch({ type: "PLAY" });
+    }
+    autoPlay.current = null;
   }
 
   // ------------------------------------------------------------ the media clock is the only clock

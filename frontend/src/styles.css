@@ -96,4 +96,5 @@ label.check { display:inline-flex; gap:.3rem; align-items:center; margin:0; }
 .prefs button { padding:.05rem .4rem; font-size:.8rem; }
 @media (prefers-reduced-motion: reduce) { * { scroll-behavior:auto !important; } }
 
+.play-track { padding: 0.1rem 0.55rem; font-size: 0.9rem; }
 .link.danger { color: var(--warn, #a23b2a); }

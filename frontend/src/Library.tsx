@@ -3,7 +3,7 @@ import { api, fmtTime, spokenMatch } from "./api";
 import { waitJob } from "./Workspace";
 
 /** Local library and import. Files are referenced where they are; nothing is copied or uploaded. */
-export function Library({ session, onOpen }: { session: any; onOpen(docId: string): void }) {
+export function Library({ session, onOpen }: { session: any; onOpen(docId: string, playTrackId?: string): void }) {
   const [docs, setDocs] = useState<any[]>([]);
   const [roots, setRoots] = useState<any[]>([]);
   const [msg, setMsg] = useState<string | null>(null);
@@ -74,8 +74,15 @@ export function Library({ session, onOpen }: { session: any; onOpen(docId: strin
                 </div>
                 <p className="muted small">{d.version.page_count ?? "?"} pages · {ex ? `text ${ex.status}` + (Object.keys(ex.page_status_counts).length ? ` (${Object.entries(ex.page_status_counts).map(([k, v]) => `${v} ${k.replace(/_/g, " ")}`).join(", ")})` : "") : d.version.encrypted ? "encrypted — password needed" : "text not extracted"}
                   {" · "}{d.version.paths[0]}</p>
-                <ul className="tracks">{d.tracks.map((t: any) => (
-                  <li key={t.id}>♪ {t.chapter_label} <span className="muted small">({t.filename}, {t.duration_ms ? fmtTime(t.duration_ms) : "?"}{t.page_start != null ? `, PDF pages ${t.page_start + 1}–${t.page_end + 1}` : ""})</span>{" "}
+                <ul className="tracks">{d.tracks.map((t: any) => {
+                  // where this recording was stopped, unless it was played to the end
+                  const resume: number | null = t.progress && !(t.duration_ms && t.progress.time_ms > t.duration_ms - 2000) ? t.progress.time_ms : null;
+                  return (
+                  <li key={t.id}><button className="play-track" data-testid="play-track" onClick={() => onOpen(d.id, t.id)}
+                      aria-label={`Play ${t.chapter_label}` + (resume != null ? ` from ${fmtTime(resume)}` : "")}
+                      title={resume != null ? "Opens the PDF and plays this recording from where you stopped" : "Opens the PDF and plays this recording from its start"}>
+                      ▶ {resume != null ? `Play · ${fmtTime(resume)}` : "Play"}</button>{" "}
+                    {t.chapter_label} <span className="muted small">({t.filename}, {t.duration_ms ? fmtTime(t.duration_ms) : "?"}{t.page_start != null ? `, PDF pages ${t.page_start + 1}–${t.page_end + 1}` : ""})</span>{" "}
                     {t.alignment ? <span className="tag" title={`The narration's words found on the pages. This track covers ${(t.alignment.stats.coverage * 100).toFixed(0)}% of the PDF's text.`}>matched {spokenMatch(t.alignment.stats)} · {t.alignment.stats.skipped_text_gaps + t.alignment.stats.audio_only_gaps} gap(s)</span>
                       : <span className="tag warn">not aligned</span>}{" "}
                     <button className="link" onClick={() => run("Aligning narration…", async () => {
@@ -85,7 +92,7 @@ export function Library({ session, onOpen }: { session: any; onOpen(docId: strin
                     <button className="link danger" data-testid="remove-track" onClick={() => {
                       if (window.confirm(`Remove the narration “${t.chapter_label}” from this entry?\n\nThe audio file stays on your disk. Only its link to this PDF and your place in it are forgotten.`))
                         void run("Removing narration…", async () => { await api.del(`/api/tracks/${t.id}`); setMsg("Narration removed. The audio file was not touched."); });
-                    }}>Remove</button></li>))}</ul>
+                    }}>Remove</button></li>); })}</ul>
                 <div className="row small">
                   <button className="link" onClick={() => setEdit(d)}>Edit details</button>
                   <button className="link" data-testid="add-part" title="For a book that comes as one PDF per chapter. The new PDF keeps its own pages and narration and is listed under the same book."

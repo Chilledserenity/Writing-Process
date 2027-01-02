@@ -17,7 +17,9 @@ export function App() {
     localStorage.setItem("isre.theme", theme);
     localStorage.setItem("isre.size", String(size));
   }, [theme, size]);
-  const open = (id: string | null) => {
+  const [playTrack, setPlayTrack] = useState<string | null>(null);   // a track's Play button in the library
+  const open = (id: string | null, trackId?: string) => {
+    setPlayTrack(trackId ?? null);
     setDocId(id);
     history.replaceState(null, "", id ? `?doc=${id}` : location.pathname);
   };
@@ -26,7 +28,7 @@ export function App() {
   if (!session) return <div className="center" role="status">Starting…</div>;
   return (
     <>
-      {docId ? <Workspace key={docId} docId={docId} session={session} onHome={() => open(null)} onOpen={open} /> : <Library session={session} onOpen={open} />}
+      {docId ? <Workspace key={docId} docId={docId} playTrackId={playTrack} session={session} onHome={() => open(null)} onOpen={open} /> : <Library session={session} onOpen={open} />}
       <div className="prefs" aria-label="Display settings">
         <button onClick={() => setTheme(theme === "light" ? "dark" : "light")} aria-label="Toggle light or dark theme">{theme === "light" ? "☾ Dark" : "☀ Light"}</button>
         <button onClick={() => setSize(Math.max(80, size - 10))} aria-label="Smaller text">A−</button>

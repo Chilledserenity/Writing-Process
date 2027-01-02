@@ -172,3 +172,41 @@ test("removing a narration track and a library entry asks first and deletes no f
   await page.getByTestId("load-demo").click();                                  // the files are still there to add again
   await expect(page.getByTestId("workspace")).toBeVisible();
 });
+
+test("a recording's Play button in the library opens its PDF and plays that recording", async ({ page, request }) => {
+  const { matched, mismatched } = await trackIds(page, request);
+  await seekTo(page, 20000);
+  await page.getByTestId("play").click();
+  await page.waitForTimeout(800);
+  await page.getByTestId("pause").click();
+  const stopped = await audioMs(page);
+  await page.waitForTimeout(300);
+  await page.getByLabel("Open library").click();
+  const buttons = page.getByTestId("doc-card").first().getByTestId("play-track");
+  await expect(buttons).toHaveCount(2);
+  await expect(buttons.nth(0)).toContainText("Play · 0:2");            // stopped part-way: offers that place
+  // the second recording: starts playing without a further click
+  await buttons.nth(1).click();
+  await page.getByTestId("workspace").waitFor();
+  await expect.poll(() => page.getByTestId("audio").getAttribute("src")).toContain(mismatched);
+  await expect.poll(() => audioPaused(page)).toBe(false);
+  expect(await mode(page)).toBe("reading");
+  await page.getByTestId("pause").click();
+  await page.waitForTimeout(300);
+  // the first recording: resumes where it was stopped, and plays
+  await page.getByLabel("Open library").click();
+  await page.getByTestId("doc-card").first().getByTestId("play-track").nth(0).click();
+  await page.getByTestId("workspace").waitFor();
+  await expect.poll(() => page.getByTestId("audio").getAttribute("src")).toContain(matched);
+  await expect.poll(() => audioPaused(page)).toBe(false);
+  expect(await audioMs(page)).toBeGreaterThanOrEqual(stopped - 250);
+  expect(await audioMs(page)).toBeLessThan(stopped + 5000);
+  await page.getByTestId("pause").click();
+  await page.waitForTimeout(300);
+  // a reload is still restored paused: only the button starts playback
+  await page.reload();
+  await page.getByTestId("workspace").waitFor();
+  await expect.poll(() => audioMs(page)).toBeGreaterThan(0);
+  await page.waitForTimeout(500);
+  expect(await audioPaused(page)).toBe(true);
+});

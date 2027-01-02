@@ -93,6 +93,12 @@ same heading, with its own pages and its own **Add narration**. Parts can be reo
 taken out ("Remove from book"). While reading, the "Part n/N" control beside the title steps to the previous
 or next part. The PDFs themselves are never joined or changed (decision 0008).
 
+## Playing one recording straight from the library
+
+Each recording on a library card has a **Play** button. It opens the PDF and plays that recording:
+from where you last stopped it ("Play · 0:20"), or from its start. "Continue reading" still opens the
+document paused at the recording you used most recently.
+
 ## Removing things from the library
 
 - **Remove** beside a narration track forgets that track: its matching to the pages and your place in it.

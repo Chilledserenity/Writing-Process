@@ -179,6 +179,15 @@ notes are kept. Linux container, synthetic fixtures: `pytest -q` 75 passed (new:
 `test_removing_a_library_entry_keeps_files_and_notes`); Vitest 13 passed; type check clean; `npm run e2e`
 16 passed (new browser test covering the confirmation, decline and accept paths). Not yet run on Windows.
 
+### Play button beside each recording (decision 0010)
+
+Requested by the user. Each recording on a library card has a Play button that opens the PDF, selects
+that recording and starts it, from the saved place in that recording or from its start. Reloading and
+"Continue reading" still restore paused (RD-03). Container results (fixture data): `tsc --noEmit` clean;
+Vitest 13 passed; `npm run e2e` 17 passed (new test: second recording starts from the library button,
+first recording resumes at its saved place and plays, a reload afterwards is paused); `pytest -q`
+75 passed (backend unchanged). Not yet run on Windows. Not tested with real narration.
+
 ## Blockers and what would clear them
 
 1. **T04** — one representative PDF chapter and its matching narration (5–10 minutes is enough;
